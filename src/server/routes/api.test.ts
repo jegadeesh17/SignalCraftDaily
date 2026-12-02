@@ -1,0 +1,226 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Hono } from 'hono';
+import type {
+  ErrorResponse,
+  GameResponse,
+  SolveResponse,
+  SplashResponse,
+} from '../../shared/api';
+import type { Placement } from '../../shared/engine';
+import { getPuzzle } from '../../shared/puzzles/library';
+import { createApp } from '../app';
+import { createGameService } from '../game/service';
+import type { GameService } from '../game/service';
+import type { RequestCtx } from '../platform/context';
+import { createFakeReddit } from '../platform/fake-reddit';
+import { createMemoryRedis } from '../store/memory-redis';
+import { createResultStore } from '../store/results';
+
+const LAUNCH = '2026-12-08';
+const NOW = new Date('2026-12-08T10:00:00Z');
+const POST = 't3_post1';
+
+const puzzle = getPuzzle(1);
+if (!puzzle) throw new Error('puzzle 1 missing from the library');
+const PAR_SOLUTION: Placement[] = [...puzzle.solution];
+
+const LOGGED_IN: RequestCtx = { userId: 'u1', username: 'ada', postId: POST, subredditName: 'sub' };
+const LOGGED_OUT: RequestCtx = { postId: POST, subredditName: 'sub' };
+
+async function setup(ctx: RequestCtx = LOGGED_IN) {
+  const store = createResultStore(createMemoryRedis());
+  const service = createGameService({
+    store,
+    reddit: createFakeReddit(),
+    clock: () => NOW,
+    launch: LAUNCH,
+  });
+  await store.bindPost(POST, 1);
+  let current = ctx;
+  const app = createApp({ service, readCtx: () => current });
+  return { app, store, setCtx: (next: RequestCtx) => (current = next) };
+}
+
+function postJson(app: Hono, path: string, body: unknown) {
+  return app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function keysAtAnyDepth(value: unknown, found: string[] = []): string[] {
+  if (Array.isArray(value)) value.forEach((item) => keysAtAnyDepth(item, found));
+  else if (typeof value === 'object' && value !== null) {
+    for (const [key, item] of Object.entries(value)) {
+      found.push(key);
+      keysAtAnyDepth(item, found);
+    }
+  }
+  return found;
+}
+
+describe('POST /api/solve', () => {
+  it('AC-50: a solving body returns 200 SolveResponse and the store holds the best', async () => {
+    const { app, store } = await setup();
+    const res = await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SolveResponse;
+    expect(body.improved).toBe(true);
+    expect(body.best.parts).toBe(puzzle.par);
+    expect(body.best.rank).toBeDefined();
+    const view = await store.playerView('u1', 1, 1);
+    expect(view.state).toBe('solved');
+    expect(view.best?.parts).toBe(puzzle.par);
+  });
+
+  it('AC-51: placements that do not solve return 422 not-solved', async () => {
+    const { app, store } = await setup();
+    const res = await postJson(app, '/api/solve', { puzzle: 1, placements: [] });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as ErrorResponse;
+    expect(body.error).toBe('not-solved');
+    expect(typeof body.message).toBe('string');
+    expect((await store.playerView('u1', 1, 1)).state).toBe('new');
+  });
+
+  it('AC-51: invalid placements return 422 invalid-placements with issues', async () => {
+    const { app } = await setup();
+    const placements = [PAR_SOLUTION[0], PAR_SOLUTION[0]];
+    const res = await postJson(app, '/api/solve', { puzzle: 1, placements });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as ErrorResponse;
+    expect(body.error).toBe('invalid-placements');
+    expect(body.issues?.length).toBeGreaterThan(0);
+  });
+
+  it('AC-55: a request for another puzzle returns 400 wrong-puzzle', async () => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/solve', { puzzle: 2, placements: PAR_SOLUTION });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('wrong-puzzle');
+  });
+
+  it('AC-63: a logged-out viewer gets 401 logged-out and nothing is stored', async () => {
+    const { app, store } = await setup(LOGGED_OUT);
+    const res = await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as ErrorResponse).error).toBe('logged-out');
+    expect((await store.playerView('u1', 1, 1)).state).toBe('new');
+  });
+
+  it.each([
+    ['a missing placements list', { puzzle: 1 }],
+    ['a non-integer puzzle', { puzzle: 'one', placements: [] }],
+    ['a malformed placement', { puzzle: 1, placements: [{ row: 'x' }] }],
+    ['too many placements', { puzzle: 1, placements: Array(37).fill(PAR_SOLUTION[0]) }],
+    ['a null body', null],
+    ['an array body', []],
+  ])('returns 400 bad-request for %s', async (_name, body) => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/solve', body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+
+  it('returns 400 bad-request for a body that is not JSON', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/solve', { method: 'POST', body: 'not json' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+});
+
+describe('GET /api/game and /api/splash', () => {
+  it('AC-18: the game body carries no solution data', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/game');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const body = JSON.parse(text) as GameResponse;
+    expect(body.puzzle.number).toBe(1);
+    expect(keysAtAnyDepth(body.puzzle).filter((key) => /solution/i.test(key))).toEqual([]);
+    expect(body.player?.revealedSolution).toBeNull();
+    expect(body.player?.state).toBe('new');
+    for (const placement of PAR_SOLUTION) {
+      expect(text).not.toContain(JSON.stringify(placement));
+    }
+  });
+
+  it('returns the game for a logged-out viewer with player null', async () => {
+    const { app } = await setup(LOGGED_OUT);
+    const body = (await (await app.request('/api/game')).json()) as GameResponse;
+    expect(body.player).toBeNull();
+  });
+
+  it('returns 404 unbound-post for a post with no puzzle', async () => {
+    const { app, setCtx } = await setup();
+    setCtx({ ...LOGGED_IN, postId: 't3_other' });
+    for (const path of ['/api/game', '/api/splash']) {
+      const res = await app.request(path);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as ErrorResponse).error).toBe('unbound-post');
+    }
+  });
+
+  it('returns the splash with the viewer best after a solve', async () => {
+    const { app } = await setup();
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    const res = await app.request('/api/splash');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SplashResponse;
+    expect(body.puzzle.number).toBe(1);
+    expect(body.me?.bestParts).toBe(puzzle.par);
+  });
+});
+
+describe('POST /api/tutorial-done', () => {
+  it('returns { ok: true } and the store keeps the flag', async () => {
+    const { app, store } = await setup();
+    const res = await postJson(app, '/api/tutorial-done', {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect((await store.playerView('u1', 1, 1)).tutorialDone).toBe(true);
+  });
+
+  it('AC-63: returns 401 logged-out without a user', async () => {
+    const { app } = await setup(LOGGED_OUT);
+    const res = await postJson(app, '/api/tutorial-done', {});
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as ErrorResponse).error).toBe('logged-out');
+  });
+});
+
+describe('error mapping', () => {
+  function failingApp(error: unknown) {
+    const boom = () => Promise.reject(error);
+    const service: GameService = { game: boom, splash: boom, solve: boom, tutorialDone: boom };
+    return createApp({ service, readCtx: () => LOGGED_IN });
+  }
+
+  it('maps an unexpected error to 500 server-error without leaking its message', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = failingApp(new Error('redis password is hunter2'));
+    const res = await app.request('/api/game');
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as ErrorResponse;
+    expect(body.error).toBe('server-error');
+    expect(JSON.stringify(body)).not.toContain('hunter2');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('maps an error thrown while reading the request context to 500 server-error', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = createApp({
+      service: {} as GameService,
+      readCtx: () => {
+        throw new Error('no context');
+      },
+    });
+    const res = await app.request('/api/game');
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as ErrorResponse).error).toBe('server-error');
+    spy.mockRestore();
+  });
+});
