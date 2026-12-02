@@ -5,3 +5,9 @@
 *.key
 .DS_Store
 Thumbs.db
+screenshots/
+
+# Build output and dependencies
+node_modules/
+dist/
+*.tsbuildinfo

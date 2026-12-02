@@ -1,0 +1,16 @@
+{
+  "number": 4,
+  "difficulty": 3,
+  "rows": ["#.Cc..", "......", "..##.#", ".#...#", "......", ".a..CC"],
+  "tray": { "bend": 4, "splitter": 2, "inverter": 2, "bridge": 1 },
+  "par": 7,
+  "solution": [
+    { "row": 1, "col": 2, "part": "bend", "orientation": 2 },
+    { "row": 1, "col": 3, "part": "splitter", "orientation": 1 },
+    { "row": 1, "col": 4, "part": "bend", "orientation": 0 },
+    { "row": 4, "col": 1, "part": "splitter", "orientation": 3 },
+    { "row": 4, "col": 2, "part": "inverter", "orientation": 0 },
+    { "row": 4, "col": 4, "part": "bridge", "orientation": 0 },
+    { "row": 4, "col": 5, "part": "bend", "orientation": 0 }
+  ]
+}

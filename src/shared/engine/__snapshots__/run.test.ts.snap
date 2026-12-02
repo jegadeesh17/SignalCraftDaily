@@ -1,0 +1,102 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`determinism > AC-13: golden trace of a Splitter, Bend, Bridge and Inverter board 1`] = `
+{
+  "ends": [
+    {
+      "col": 2,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "leak-part",
+      "row": 1,
+      "step": 2,
+    },
+    {
+      "col": 1,
+      "colour": "amber",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 4,
+    },
+    {
+      "col": 2,
+      "colour": "amber",
+      "heading": "S",
+      "reason": "leak-emitter",
+      "row": 3,
+      "step": 4,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 0,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 0,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+  ],
+  "partsUsed": 4,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 1,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
