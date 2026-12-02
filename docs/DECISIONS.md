@@ -13,6 +13,7 @@ Why SignalCraft Daily is built the way it is: each significant technical choice,
 | [ADR-0007](#adr-0007-client-api-seam-with-a-mock-adapter-for-the-prototype) | Client API seam with a mock adapter for the prototype | Accepted | 2026-12-02 |
 | [ADR-0008](#adr-0008-reddit-actions-behind-a-seam-comments-as-the-player-flair-as-the-app) | Reddit actions behind a seam: comments as the player, flair as the app | Accepted | 2026-12-02 |
 | [ADR-0009](#adr-0009-the-splash-response-carries-the-viewers-login-state-and-streak) | The splash response carries the viewer's login state and streak | Accepted | 2026-12-02 |
+| [ADR-0010](#adr-0010-post-bindings-live-in-the-results-store) | Post bindings live in the results store | Accepted | 2026-12-02 |
 
 ## ADR-0001: Build on the Devvit Web React template
 
@@ -241,3 +242,26 @@ We add one field to the splash response: `player`, which is `{ streak: number }`
 - No new storage key, so nothing extra to delete when a player's data is removed.
 - The prototype's mock server must return the new field; the shared types make the type checker report it if it does not.
 - That the platform passes the viewer's identity on the card's request, and none for a logged-out viewer, is still to be confirmed on a public subreddit.
+
+## ADR-0010: Post bindings live in the results store
+
+Date: 2026-12-02
+Status: Accepted
+
+### Context
+
+Every daily post is tied to one puzzle number, and that tie must never change once the post exists (AC-68). The architecture already gave the results store ownership of this tie and listed its storage key (`post:{postId}`): the daily poster writes it when it creates a post, and the game service reads it whenever a player opens or solves a post. But the results store's list of operations had no operation for writing or reading it, so the code that creates posts and the code that serves them would each have had to reach into storage directly, bypassing the one place meant to hide storage details.
+
+### Decision
+
+The project owner chose to close the gap inside the results store. It gains two operations: `bindPost(postId, puzzle)`, which records the post's puzzle number once and never overwrites it (a repeated call changes nothing), and `puzzleForPost(postId)`, which returns the number, or nothing if the post was never bound. The daily poster calls the first right after it creates a post; the game service calls the second. The daily poster's own "claim" record, which stops two posts being created for the same day, is not affected and stays with the daily poster. This adds to the frozen design; it replaces no earlier decision.
+
+### Alternatives considered
+
+- **A separate post-binding module:** keeps posts and player results apart, but it would be one more boundary to define, fake and test over the same storage, for just two operations. It would also split the store's knowledge of its own storage keys across two places.
+
+### Consequences
+
+- Both callers go through one tested interface, so the "write once, never change" rule is enforced in one place instead of being repeated in each caller.
+- The in-memory test version of the store supports post bindings automatically, so tests of the daily poster and the game service need no extra fake.
+- The results store's interface grows by two operations that have nothing to do with player results; if post handling grows much further, splitting it out is worth reconsidering.

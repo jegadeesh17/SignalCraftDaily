@@ -197,6 +197,8 @@ interface ResultStore {
   stats(puzzle: number, par: number): Promise<PuzzleStats>;
   setPref(userId: string, pref: PrefUpdate): Promise<void>;
   deleteUser(userId: string): Promise<void>;
+  bindPost(postId: string, puzzle: number): Promise<void>;     // write-once: set nx, no expiry; a second bind keeps the first number
+  puzzleForPost(postId: string): Promise<number | null>;       // null when the post has no binding (not a puzzle post)
 }
 interface VerifiedSolve { puzzle: number; par: number; partsUsed: number;
   placements: Placement[]; onDay: boolean; at: Date }   // built only by the game service after judge()
@@ -210,6 +212,7 @@ interface PlayerView { state: 'new' | 'solved' | 'revealed'; best: Best | null; 
 - **In-memory fake:** `createMemoryRedis()` in `store/memory-redis.ts`. Tests use `createResultStore(createMemoryRedis())`, so the key logic is tested once instead of duplicated in a second store.
 - **Pure rules:** `store/progress.ts` holds `nextBest`, `nextStreak` and `shownStreak`; the store calls them.
 - **Idempotency (AC-54):** writes are best-only, the stats set holds one member per user and the streak rule ignores a second solve of the same puzzle, so a resubmitted save changes nothing. Two different better solves from one player arriving at the same instant could race (last write wins); we accept this for the prototype.
+- **Post bindings ([ADR-0010](DECISIONS.md#adr-0010-post-bindings-live-in-the-results-store)):** `bindPost` writes `post:{postId}` once, with `set nx` and no expiry, so a post's puzzle number never changes (AC-68); a repeated call for the same post is a no-op. The daily poster calls it after creating the post and before it overwrites its `daily:{n}` claim with the post id. That claim (`pending` with a 5-minute expiry, then the post id) stays with the daily poster; only the binding goes through the store. The game service reads the binding with `puzzleForPost`.
 
 ### Redis keys
 
