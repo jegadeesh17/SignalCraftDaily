@@ -1,0 +1,34 @@
+import type { ErrorCode } from '../../shared/api';
+import type { PlacementIssue } from '../../shared/engine';
+
+const MESSAGES: Record<ErrorCode, string> = {
+  'bad-request': 'The request is not valid.',
+  'logged-out': 'Log in to do that.',
+  'unbound-post': 'This post is not a puzzle post.',
+  'wrong-puzzle': 'This request is for a different puzzle than the post.',
+  'invalid-placements': 'The placements are not valid for this puzzle.',
+  'not-solved': 'The placements do not solve the puzzle.',
+  revealed: 'The solution was already revealed for this puzzle.',
+  'already-solved': 'This puzzle is already solved.',
+  'already-shared': 'This result was already shared.',
+  'comment-failed': 'The comment could not be posted.',
+  'server-error': 'Something went wrong on our side.',
+};
+
+/**
+ * A failure the caller should see as an HTTP error: a contract `ErrorCode`, the
+ * status to send and, for invalid placements, the issues found.
+ */
+export class ApiError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly issues?: PlacementIssue[];
+
+  constructor(code: ErrorCode, status: number, issues?: PlacementIssue[]) {
+    super(MESSAGES[code]);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+    if (issues !== undefined) this.issues = issues;
+  }
+}
