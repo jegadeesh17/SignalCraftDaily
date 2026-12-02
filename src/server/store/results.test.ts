@@ -26,16 +26,16 @@ function setup() {
 }
 
 describe('nextBest', () => {
-  const best = { parts: 3, rank: 'par' as const, placements: [A, B, C] };
+  const best = { parts: 3, placements: [A, B, C] };
 
   it('AC-57: fewer parts replaces the best', () => {
-    const better = { parts: 2, rank: 'under-par' as const, placements: [A, B] };
+    const better = { parts: 2, placements: [A, B] };
     expect(nextBest(best, better)).toEqual({ best: better, improved: true });
   });
 
   it('AC-58: equal or more parts keeps the best', () => {
-    const same = { parts: 3, rank: 'par' as const, placements: [C, B, A] };
-    const worse = { parts: 4, rank: 'solved' as const, placements: [A, B, C, A] };
+    const same = { parts: 3, placements: [C, B, A] };
+    const worse = { parts: 4, placements: [A, B, C, A] };
     expect(nextBest(best, same)).toEqual({ best, improved: false });
     expect(nextBest(best, worse)).toEqual({ best, improved: false });
   });
@@ -64,7 +64,7 @@ describe('results store: player view', () => {
     await store.recordSolve('u1', solve(3, [A, B, C]));
     const view = await store.playerView('u1', 7, 7);
     expect(view.state).toBe('solved');
-    expect(view.best).toEqual({ parts: 3, rank: 'par', placements: [A, B, C] });
+    expect(view.best).toEqual({ parts: 3, placements: [A, B, C] });
   });
 
   it('keeps puzzles and players apart', async () => {
@@ -76,12 +76,12 @@ describe('results store: player view', () => {
 });
 
 describe('results store: recording solves', () => {
-  it('stores the first solve with its rank and reports it as an improvement', async () => {
+  it('stores the first solve as a rank-free best and reports it as an improvement', async () => {
     const { store, redis } = setup();
     const outcome = await store.recordSolve('u1', solve(2, [A, B]));
     expect(outcome).toMatchObject({
       improved: true,
-      best: { parts: 2, rank: 'under-par', placements: [A, B] },
+      best: { parts: 2, placements: [A, B] },
       firstOnDay: true,
     });
     expect(await redis.zScore('p:7:best', 'u1')).toBe(2);
@@ -105,7 +105,7 @@ describe('results store: recording solves', () => {
     const again = await store.recordSolve('u1', s);
     expect(again.improved).toBe(false);
     expect(again.firstOnDay).toBe(false);
-    expect(again.best).toEqual({ parts: 3, rank: 'par', placements: [A, B, C] });
+    expect(again.best).toEqual({ parts: 3, placements: [A, B, C] });
     expect({
       hash: await redis.hGetAll('u:u1:puzzles'),
       score: await redis.zScore('p:7:best', 'u1'),
@@ -118,7 +118,7 @@ describe('results store: recording solves', () => {
     await store.recordSolve('u1', solve(4, [A, B, C, A]));
     const outcome = await store.recordSolve('u1', solve(2, [B, C]));
     expect(outcome.improved).toBe(true);
-    expect(outcome.best).toEqual({ parts: 2, rank: 'under-par', placements: [B, C] });
+    expect(outcome.best).toEqual({ parts: 2, placements: [B, C] });
     expect((await store.playerView('u1', 7, 7)).best).toEqual(outcome.best);
     expect(await redis.zScore('p:7:best', 'u1')).toBe(2);
     expect(await redis.zCard('p:7:best')).toBe(1);
@@ -131,7 +131,7 @@ describe('results store: recording solves', () => {
     const worse = await store.recordSolve('u1', solve(5, [A, A, A, A, A]));
     expect(equal.improved).toBe(false);
     expect(worse.improved).toBe(false);
-    expect(worse.best).toEqual({ parts: 3, rank: 'par', placements: [A, B, C] });
+    expect(worse.best).toEqual({ parts: 3, placements: [A, B, C] });
     expect((await store.playerView('u1', 7, 7)).best?.placements).toEqual([A, B, C]);
     expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
   });
@@ -149,6 +149,38 @@ describe('results store: recording solves', () => {
     await store.recordSolve('u1', solve(3, [A, B, C]));
     const record = JSON.parse((await redis.hGet('u:u1:puzzles', '7')) ?? 'null') as Record<string, unknown>;
     expect(record).toMatchObject({ v: 1, state: 'solved', bestParts: 3, bestPlacements: [A, B, C] });
+  });
+
+  it('ADR-0011: the stored record and the returned bests carry no rank', async () => {
+    const { store, redis } = setup();
+    const outcome = await store.recordSolve('u1', solve(2, [A, B]));
+    const record = JSON.parse((await redis.hGet('u:u1:puzzles', '7')) ?? 'null') as Record<string, unknown>;
+    expect(record).not.toHaveProperty('rank');
+    expect(Object.keys(outcome.best).sort()).toEqual(['parts', 'placements']);
+    const view = await store.playerView('u1', 7, 7);
+    expect(Object.keys(view.best ?? {}).sort()).toEqual(['parts', 'placements']);
+  });
+
+  it('ADR-0011: the stored best does not depend on Par', async () => {
+    const { store } = setup();
+    const low = await store.recordSolve('u1', solve(3, [A, B, C], { par: 2 }));
+    const high = await store.recordSolve('u2', solve(3, [A, B, C], { par: 5 }));
+    expect(low.best).toEqual(high.best);
+  });
+
+  it('reads a stored record that has no rank field as a valid best', async () => {
+    const { store, redis } = setup();
+    await redis.hSet('u:u1:puzzles', {
+      '7': JSON.stringify({
+        v: 1,
+        state: 'solved',
+        bestParts: 3,
+        bestPlacements: [A, B, C],
+        firstSolvedAt: '2026-12-10T08:00:00.000Z',
+        sharedParts: null,
+      }),
+    });
+    expect((await store.playerView('u1', 7, 7)).best).toEqual({ parts: 3, placements: [A, B, C] });
   });
 
   it('rejects a solve whose part count is not a positive whole number', async () => {

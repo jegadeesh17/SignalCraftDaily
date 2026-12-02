@@ -14,6 +14,7 @@ Why SignalCraft Daily is built the way it is: each significant technical choice,
 | [ADR-0008](#adr-0008-reddit-actions-behind-a-seam-comments-as-the-player-flair-as-the-app) | Reddit actions behind a seam: comments as the player, flair as the app | Accepted | 2026-12-02 |
 | [ADR-0009](#adr-0009-the-splash-response-carries-the-viewers-login-state-and-streak) | The splash response carries the viewer's login state and streak | Accepted | 2026-12-02 |
 | [ADR-0010](#adr-0010-post-bindings-live-in-the-results-store) | Post bindings live in the results store | Accepted | 2026-12-02 |
+| [ADR-0011](#adr-0011-rank-is-derived-from-par-not-stored) | Rank is derived from Par, not stored | Accepted | 2026-12-02 |
 
 ## ADR-0001: Build on the Devvit Web React template
 
@@ -265,3 +266,27 @@ The project owner chose to close the gap inside the results store. It gains two 
 - Both callers go through one tested interface, so the "write once, never change" rule is enforced in one place instead of being repeated in each caller.
 - The in-memory test version of the store supports post bindings automatically, so tests of the daily poster and the game service need no extra fake.
 - The results store's interface grows by two operations that have nothing to do with player results; if post handling grows much further, splitting it out is worth reconsidering.
+
+## ADR-0011: Rank is derived from Par, not stored
+
+Date: 2026-12-02
+Status: Accepted
+
+### Context
+
+A player's rank on a puzzle (under Par, at Par, or solved above Par) depends on only two numbers: how many parts the player's best solution used, and the puzzle's Par. Players see their rank on the game screen, after a solve and on the post's card. The design did not say which part of the system works out the rank, and the results store's description returned a best that included the rank. That left open whether the rank would be saved alongside each player's best result or worked out each time it is shown.
+
+### Decision
+
+The project owner chose that rank is never saved. The results store keeps only the part count and the placements of a player's best solution, and hands back exactly that, with no rank. The game service, which already has the puzzle library and therefore each puzzle's Par, works out the rank with the engine's ranking rule whenever it builds a response. Players still receive the rank in every response that showed it before; nothing changes for the app's screens. This adds to the frozen design; it replaces no earlier decision.
+
+### Alternatives considered
+
+- **Save the rank with each player's best result:** saves one small calculation per response, but the saved rank is a copy of information that can be worked out from the part count and Par. If we ever corrected a puzzle's Par, every saved rank for that puzzle would silently become wrong. It would also change the layout of stored player data, which this architecture lists as expensive to change.
+
+### Consequences
+
+- Correcting a puzzle's Par later updates every player's displayed rank for that puzzle automatically, with no data migration.
+- The stored player data stays as already designed; no new field is added.
+- The rank rule lives in one place (the shared engine) and is applied in one place (the game service), so the server, the prototype and the game screen cannot disagree about it.
+- The game service must remember to add the rank everywhere it returns a best result, so the tests of its responses must cover each one.

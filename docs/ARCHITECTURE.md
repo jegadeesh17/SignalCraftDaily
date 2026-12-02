@@ -77,6 +77,7 @@ export function checkPlacements(board: Board, tray: Tray,
   placements: readonly Placement[]): PlacementIssue[];                  // [] means valid (AC-14)
 export function runPulses(board: Board, placements: readonly Placement[]): RunTrace;
 export function judge(puzzle: PlayablePuzzle, placements: readonly Placement[]): Verdict;
+export function rankFor(parts: number, par: number): Rank;                // ADR-0011: rank is derived, never stored
 export function nextOrientation(part: PartKind, o: Orientation): Orientation; // tap-to-rotate
 ```
 
@@ -202,8 +203,9 @@ interface ResultStore {
 }
 interface VerifiedSolve { puzzle: number; par: number; partsUsed: number;
   placements: Placement[]; onDay: boolean; at: Date }   // built only by the game service after judge()
-interface SolveOutcome { improved: boolean; best: Best; streak: number; streakChanged: boolean; firstOnDay: boolean }
-interface PlayerView { state: 'new' | 'solved' | 'revealed'; best: Best | null; revealedSolution: Placement[] | null;
+interface StoredBest { parts: number; placements: Placement[] }   // rank-free; the game service adds rank
+interface SolveOutcome { improved: boolean; best: StoredBest; streak: number; streakChanged: boolean; firstOnDay: boolean }
+interface PlayerView { state: 'new' | 'solved' | 'revealed'; best: StoredBest | null; revealedSolution: Placement[] | null;
   sharedParts: number | null; streak: number;          // shown streak: 0 after a missed day (AC-76)
   tutorialDone: boolean; flair: FlairChoice }
 ```
@@ -213,6 +215,7 @@ interface PlayerView { state: 'new' | 'solved' | 'revealed'; best: Best | null; 
 - **Pure rules:** `store/progress.ts` holds `nextBest`, `nextStreak` and `shownStreak`; the store calls them.
 - **Idempotency (AC-54):** writes are best-only, the stats set holds one member per user and the streak rule ignores a second solve of the same puzzle, so a resubmitted save changes nothing. Two different better solves from one player arriving at the same instant could race (last write wins); we accept this for the prototype.
 - **Post bindings ([ADR-0010](DECISIONS.md#adr-0010-post-bindings-live-in-the-results-store)):** `bindPost` writes `post:{postId}` once, with `set nx` and no expiry, so a post's puzzle number never changes (AC-68); a repeated call for the same post is a no-op. The daily poster calls it after creating the post and before it overwrites its `daily:{n}` claim with the post id. That claim (`pending` with a 5-minute expiry, then the post id) stays with the daily poster; only the binding goes through the store. The game service reads the binding with `puzzleForPost`.
+- **No rank in the store ([ADR-0011](DECISIONS.md#adr-0011-rank-is-derived-from-par-not-stored)):** the store returns `StoredBest` (part count and placements) from both `playerView` and `recordSolve`. It never computes, returns or stores a rank, even though `VerifiedSolve` carries `par`.
 
 ### Redis keys
 
@@ -227,6 +230,7 @@ Keys live in the installation's own Redis (one subreddit), so they carry no subr
 | `u:{userId}:prefs` | hash | `tutorialDone: '1'`; `flair: 'unset'\|'on'\|'off'\|'unavailable'` (missing = `unset`); `prevFlair`: the player's flair text before we replaced it | tutorial, flair choice |
 | `p:{n}:best` | sorted set | member user id, score best part count (solvers only, never revealers) | solve |
 
+- **Rank is never stored:** no key holds a rank; `u:{userId}:puzzles` keeps only the best part count and placements, and rank is derived from the puzzle's Par when a response is built ([ADR-0011](DECISIONS.md#adr-0011-rank-is-derived-from-par-not-stored)).
 - **Stats (AC-87, AC-88):** N = `zCard(p:{n}:best)`; at-or-under-Par = members with score <= Par. Percentage is `null` when N < 5. Improving from above Par to Par moves the score, so N is unchanged.
 - **Streak (AC-74 to AC-78):** first on-day solve of #N: `count + 1` if `lastOnDay = N - 1`, unchanged if `lastOnDay = N`, else 1. On-day reveal: `count = 0`, `lastOnDay = N`. Shown streak is 0 when `lastOnDay` < today - 1 (AC-76).
 - **User deletion:** `u:{userId}:puzzles` lists every puzzle the user touched, so `deleteUser` removes the user from each `p:{n}:best` and deletes the three `u:` keys without a key scan.
@@ -250,6 +254,8 @@ function createGameService(deps: { store: ResultStore; reddit: RedditActions;
 `splash` resolves the post's puzzle from `post:{postId}` and reads the solver count from `stats`. When the request carries a user id it calls `playerView(userId, n, today)`, with `today = puzzleNumberOn(utcDateOf(clock()))`, and returns `player: { streak }` from the view's shown streak plus `me` when the view's state is `solved` (AC-21, AC-113). The streak is the player's current streak, so an archive post shows the same number as today's post. With no user id (a logged-out viewer) it returns `player: null` and `me: null` and reads no player keys (AC-114). This reuses the streak record and the `shownStreak` rule that the game view uses, so the card and the game never disagree, and it adds no Redis key ([ADR-0009](DECISIONS.md#adr-0009-the-splash-response-carries-the-viewers-login-state-and-streak)).
 
 `solve` resolves the post's puzzle from `post:{postId}`, rejects a mismatched number (AC-55), calls `judge` with the library puzzle, decides on-day from the clock at receipt (AC-79), calls `recordSolve`, then follows up on flair. `share` builds the text on the server from the stored best and streak, so the app never posts client-supplied text.
+
+Rank is attached here, not in the store: whenever the service builds a contract `Best` (in `GameResponse.player.best` and `SolveResponse.best`) or `SplashResponse.me` from a `StoredBest`, it sets `rank = rankFor(parts, par)` with the engine's `rankFor` and the library puzzle's Par ([ADR-0011](DECISIONS.md#adr-0011-rank-is-derived-from-par-not-stored)).
 
 ### Flair prompt
 

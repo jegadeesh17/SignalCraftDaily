@@ -1,7 +1,13 @@
-import type { Best, FlairChoice, PuzzleStats } from '../../shared/api';
-import { rankFor, type Placement } from '../../shared/engine';
+import type { FlairChoice, PuzzleStats } from '../../shared/api';
+import type { Placement } from '../../shared/engine';
 import { nextBest } from './progress';
 import type { RedisLike } from './redis-like';
+
+/** The stored best for one puzzle. It holds no rank: rank is derived from Par (ADR-0011). */
+export interface StoredBest {
+  parts: number;
+  placements: Placement[];
+}
 
 /** A solve the game service has already replayed and judged. */
 export interface VerifiedSolve {
@@ -15,7 +21,7 @@ export interface VerifiedSolve {
 
 export interface SolveOutcome {
   improved: boolean;
-  best: Best;
+  best: StoredBest;
   streak: number;
   streakChanged: boolean;
   firstOnDay: boolean;
@@ -23,7 +29,7 @@ export interface SolveOutcome {
 
 export interface PlayerView {
   state: 'new' | 'solved' | 'revealed';
-  best: Best | null;
+  best: StoredBest | null;
   revealedSolution: Placement[] | null;
   sharedParts: number | null;
   /** The streak to show: 0 after a missed day (AC-76). */
@@ -56,7 +62,6 @@ interface PuzzleRecord {
   v: 1;
   state: 'solved' | 'revealed';
   bestParts: number | null;
-  rank: Best['rank'] | null;
   bestPlacements: Placement[] | null;
   firstSolvedAt: string | null;
   sharedParts: number | null;
@@ -96,17 +101,16 @@ function parseRecord(key: string, field: string, raw: string): PuzzleRecord {
   return value as PuzzleRecord;
 }
 
-function bestOf(record: PuzzleRecord | null): Best | null {
+function bestOf(record: PuzzleRecord | null): StoredBest | null {
   if (
     record === null ||
     record.state !== 'solved' ||
     record.bestParts === null ||
-    record.rank === null ||
     record.bestPlacements === null
   ) {
     return null;
   }
-  return { parts: record.bestParts, rank: record.rank, placements: record.bestPlacements };
+  return { parts: record.bestParts, placements: record.bestPlacements };
 }
 
 export function createResultStore(redis: RedisLike): ResultStore {
@@ -139,18 +143,13 @@ export function createResultStore(redis: RedisLike): ResultStore {
       requireCount('partsUsed', solve.partsUsed);
       const record = await readRecord(userId, solve.puzzle);
       const current = bestOf(record);
-      const candidate: Best = {
-        parts: solve.partsUsed,
-        rank: rankFor(solve.partsUsed, solve.par),
-        placements: solve.placements,
-      };
+      const candidate: StoredBest = { parts: solve.partsUsed, placements: solve.placements };
       const { best, improved } = nextBest(current, candidate);
       if (improved) {
         const next: PuzzleRecord = {
           v: 1,
           state: 'solved',
           bestParts: best.parts,
-          rank: best.rank,
           bestPlacements: best.placements,
           firstSolvedAt: record?.firstSolvedAt ?? solve.at.toISOString(),
           sharedParts: record?.sharedParts ?? null,
