@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../dist/types/dev",
+    "tsBuildInfoFile": "../dist/types/dev/tsconfig.tsbuildinfo",
+    "customConditions": ["browser"],
+    "types": ["node"],
+    "rootDir": "../src/dev"
+  },
+  "include": ["../src/dev/**/*"],
+  "exclude": [],
+  "references": [
+    {
+      "path": "./tsconfig.shared.json"
+    }
+  ]
+}

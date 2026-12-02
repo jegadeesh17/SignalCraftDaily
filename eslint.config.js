@@ -118,6 +118,15 @@ export default defineConfig([
     },
   },
   {
+    // Dev-only authoring code; the dev server and its tests run in Node.
+    files: ['src/dev/**/*.{ts,tsx}'],
+    ...typed('./tools/tsconfig.dev.json'),
+    languageOptions: {
+      ...typed('./tools/tsconfig.dev.json').languageOptions,
+      globals: { ...globals.browser, ...globals.node },
+    },
+  },
+  {
     // The mock adapter is the one client module allowed to use real puzzles.
     files: ['src/client/api/mock/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { patterns: [noDev] }] },
