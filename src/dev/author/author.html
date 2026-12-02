@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignalCraft puzzle authoring</title>
+    <!-- The game's own tokens and part, board and tray styles, served by the prototype dev server. -->
+    <link rel="stylesheet" href="/client/index.css" />
+    <style>
+      #root {
+        height: auto;
+        min-height: 100%;
+      }
+
+      .au {
+        box-sizing: border-box;
+        max-width: 1100px;
+        margin-inline: auto;
+        padding: var(--space-4);
+        display: grid;
+        gap: var(--space-4);
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          'head'
+          'setup'
+          'play'
+          'review';
+      }
+
+      @media (min-width: 960px) {
+        .au {
+          padding: var(--space-6);
+          gap: var(--space-6);
+          grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+          grid-template-areas:
+            'head head'
+            'setup play'
+            'review play';
+          align-items: start;
+        }
+        .au-play {
+          position: sticky;
+          top: var(--space-4);
+        }
+      }
+
+      .au-head {
+        grid-area: head;
+      }
+      .au-setup {
+        grid-area: setup;
+      }
+      .au-play {
+        grid-area: play;
+      }
+      .au-review {
+        grid-area: review;
+      }
+      .au-setup,
+      .au-review {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .au-title {
+        margin: 0;
+        font-size: var(--text-display);
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+      }
+      .au-note,
+      .au-hint {
+        margin: var(--space-1) 0 0;
+        max-width: 60ch;
+        color: var(--color-ink-mute);
+        font-size: var(--text-label);
+        line-height: 1.4;
+      }
+      .au-hint {
+        margin-bottom: var(--space-3);
+      }
+
+      .au-card {
+        padding: var(--space-4);
+        background: var(--color-enamel);
+        border: 1px solid var(--color-enamel-joint);
+        border-radius: var(--radius-plate);
+        box-shadow: var(--shadow-plate);
+      }
+      .au-h2 {
+        margin: 0 0 var(--space-3);
+        font-size: var(--text-lead);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .au-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--space-3);
+      }
+      .au-row + .au-row,
+      .au-msg + .au-row,
+      .au-row + .au-fieldset {
+        margin-top: var(--space-3);
+      }
+      .au-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+      .au-label {
+        font-size: var(--text-label);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .au-input {
+        box-sizing: border-box;
+        min-height: 44px;
+        min-width: 0;
+        width: 100%;
+        padding: 0 var(--space-3);
+        border: 2px solid var(--color-ink);
+        border-radius: var(--radius-hw);
+        background: var(--color-enamel-hi);
+        color: var(--color-ink);
+        font: inherit;
+        font-weight: 600;
+      }
+      .au-field:has(#au-number) {
+        width: 8rem;
+      }
+      .au-fieldset {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+      }
+      .au-counts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--space-3);
+        margin-top: var(--space-2);
+      }
+      .au-msg {
+        margin: var(--space-2) 0 0;
+        min-height: 1.4em;
+        font-weight: 600;
+      }
+      .au-msg:empty {
+        min-height: 0;
+        margin: 0;
+      }
+      .au-msg[data-tone='fault'] {
+        color: var(--color-fault-text);
+        font-weight: 700;
+      }
+      .au-msg[data-tone='ok'] {
+        font-weight: 700;
+      }
+
+      .au-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: var(--space-1);
+        max-width: 360px;
+      }
+      .au-cell {
+        appearance: none;
+        aspect-ratio: 1;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        border: 2px solid var(--color-enamel-joint);
+        border-radius: var(--radius-hw);
+        background: var(--color-enamel-hi);
+        color: var(--color-ink);
+        font-size: var(--text-lead);
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .au-cell:hover {
+        border-color: var(--color-ink-soft);
+      }
+      .au-cell[data-char='#'] {
+        background: var(--color-bakelite);
+        border-color: var(--color-bakelite);
+        color: var(--color-engrave);
+      }
+      .au-cell[data-char='a'],
+      .au-cell[data-char='A'] {
+        background: var(--color-amber);
+      }
+      .au-cell[data-char='c'],
+      .au-cell[data-char='C'] {
+        background: var(--color-cyan);
+      }
+      .au-cell[data-char='A'],
+      .au-cell[data-char='C'] {
+        border-color: var(--color-ink);
+        border-radius: 50%;
+      }
+      .au-cell[data-misplaced] {
+        border-color: var(--color-fault);
+        box-shadow: inset 0 0 0 2px var(--color-fault);
+      }
+
+      .au-play {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .au-play .au-h2 {
+        margin-bottom: 0;
+      }
+      .au-blocked {
+        margin: 0;
+        padding: var(--space-6) var(--space-4);
+        border: 2px dashed var(--color-fault-text);
+        border-radius: var(--radius-plate);
+        color: var(--color-fault-text);
+        font-weight: 700;
+      }
+
+      .au-par {
+        margin: 0;
+        font-size: var(--text-display);
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .au-schedule {
+        margin: 0 0 var(--space-3);
+        font-weight: 600;
+      }
+      .au-problems {
+        margin: var(--space-2) 0 0;
+        padding-left: var(--space-4);
+        display: grid;
+        gap: var(--space-2);
+        color: var(--color-fault-text);
+        font-weight: 600;
+      }
+      .au-code {
+        font-family: ui-monospace, monospace;
+        font-size: var(--text-label);
+        padding: 0 var(--space-1);
+        background: var(--color-enamel-deep);
+        border-radius: var(--radius-hw);
+        color: var(--color-ink);
+      }
+      .au-ok {
+        margin: 0;
+        font-weight: 700;
+      }
+      .au-json {
+        margin-top: var(--space-3);
+      }
+      .au-json summary {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .au-textarea {
+        padding: var(--space-3);
+        font-family: ui-monospace, monospace;
+        font-size: var(--text-label);
+        font-weight: 500;
+        line-height: 1.4;
+        resize: vertical;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="author.tsx"></script>
+  </body>
+</html>
