@@ -127,6 +127,15 @@ export default defineConfig([
     },
   },
   {
+    // Root-level tests in src/ (the build guard) run in Node.
+    files: ['src/*.ts'],
+    ...typed('./tools/tsconfig.node.json'),
+    languageOptions: {
+      ...typed('./tools/tsconfig.node.json').languageOptions,
+      globals: globals.node,
+    },
+  },
+  {
     // The mock adapter is the one client module allowed to use real puzzles.
     files: ['src/client/api/mock/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { patterns: [noDev] }] },

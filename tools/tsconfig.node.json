@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../dist/types/node",
+    "tsBuildInfoFile": "../dist/types/node/tsconfig.tsbuildinfo",
+    "types": ["node"],
+    "rootDir": "../src"
+  },
+  "include": ["../src/*.ts"],
+  "exclude": [],
+  "references": [
+    {
+      "path": "./tsconfig.dev.json"
+    },
+    {
+      "path": "./tsconfig.shared.json"
+    }
+  ]
+}
