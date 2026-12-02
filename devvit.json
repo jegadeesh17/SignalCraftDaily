@@ -21,6 +21,20 @@
     "dev": "vite build --watch",
     "build": "vite build"
   },
+  "menu": {
+    "items": [
+      {
+        "label": "Create SignalCraft post",
+        "description": "Create the post for a puzzle number, or open it if it already exists.",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/create-post"
+      }
+    ]
+  },
+  "forms": {
+    "createPost": "/internal/form/create-post"
+  },
   "dev": {
     "subreddit": "sigspike_jd_dev"
   }
