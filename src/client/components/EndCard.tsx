@@ -103,8 +103,22 @@ export function EndCard({
   const rank: Rank | null = best?.rank ?? null;
   const parts = best?.parts ?? placements.length;
   const stats = statsLine(session.stats);
-  const showStreak = loggedIn && !isArchive && !revealed;
-  const canShare = !revealed && best !== null;
+  const { features } = services;
+  const showStreak = features.streak && loggedIn && !isArchive && !revealed;
+  const canShare = features.share && !revealed && best !== null;
+  // What sits under the rank when the streak is not the hero. A logged-in player on a server that saves
+  // results needs no caption: the save note says when the result is stored.
+  const heroCaption = revealed
+    ? isArchive
+      ? 'Played, not solved.'
+      : 'Played, not solved. Streak reset to 0.'
+    : isArchive
+      ? features.streak
+        ? 'Archive puzzles never change your streak.'
+        : null
+      : loggedIn
+        ? null
+        : 'Nothing is saved while logged out.';
   const fallbackText = best
     ? buildShareText({
         puzzle: puzzle.number,
@@ -139,15 +153,7 @@ export function EndCard({
             ) : rank ? (
               <Stamp kind={rank}>{RANK_LABEL[rank]}</Stamp>
             ) : null}
-            <p className="log-caption">
-              {revealed
-                ? isArchive
-                  ? 'Played, not solved.'
-                  : 'Played, not solved. Streak reset to 0.'
-                : isArchive
-                  ? 'Archive puzzles never change your streak.'
-                  : 'Nothing is saved while logged out.'}
-            </p>
+            {heroCaption && <p className="log-caption">{heroCaption}</p>}
           </div>
         )}
         {!isArchive && (
@@ -190,7 +196,7 @@ export function EndCard({
         <div className="log-actions">
           {!loggedIn && (
             <button type="button" className="btn btn-bakelite" onClick={() => services.platform.showLogin()}>
-              Log in to keep your streak
+              {features.streak ? 'Log in to keep your streak' : 'Log in to save your result'}
             </button>
           )}
           {canShare && (
@@ -211,7 +217,7 @@ export function EndCard({
         </div>
       )}
 
-      {loggedIn && !isArchive && !revealed && (
+      {features.flair && loggedIn && !isArchive && !revealed && (
         <FlairPanel
           services={services}
           flair={session.flair}

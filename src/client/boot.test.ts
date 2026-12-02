@@ -17,6 +17,18 @@ describe('boot', () => {
     expect(typeof platform.expand).toBe('function');
   });
 
+  it('turns every mock-only feature on for the prototype and off for the live server', async () => {
+    vi.stubEnv('MODE', 'mock');
+    window.history.pushState({}, '', '/client/game.html?latency=0');
+    const mock = await boot();
+    expect(Object.values(mock.features).every(Boolean)).toBe(true);
+
+    vi.stubEnv('MODE', 'production');
+    const live = await boot();
+    expect(Object.keys(live.features).sort()).toEqual(Object.keys(mock.features).sort());
+    expect(Object.values(live.features).some(Boolean)).toBe(false);
+  });
+
   it('surfaces a bad mock URL instead of playing a default', async () => {
     vi.stubEnv('MODE', 'mock');
     window.history.pushState({}, '', '/client/game.html?scenario=typo');

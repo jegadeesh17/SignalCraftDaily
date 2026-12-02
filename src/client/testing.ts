@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
-import type { ClientServices } from './boot';
+import { ALL_FEATURES } from './boot';
+import type { ClientFeatures, ClientServices } from './boot';
 import { createMockApiFromLocation } from './api/mock';
 
 export interface FakePlatform {
@@ -10,8 +11,12 @@ export interface FakePlatform {
   copy: Mock<(text: string) => Promise<void>>;
 }
 
-/** Services for UI tests: the in-memory mock server with no latency, and a recording platform. */
-export function testServices(query: string, canComment = true): { services: ClientServices; platform: FakePlatform } {
+/** Services for UI tests: the in-memory mock server with no latency, a recording platform, and every feature on unless told otherwise. */
+export function testServices(
+  query: string,
+  canComment = true,
+  features: ClientFeatures = ALL_FEATURES
+): { services: ClientServices; platform: FakePlatform } {
   const platform: FakePlatform = {
     expand: vi.fn(),
     canCommentAsPlayer: vi.fn(() => Promise.resolve(canComment)),
@@ -19,7 +24,7 @@ export function testServices(query: string, canComment = true): { services: Clie
     copy: vi.fn(() => Promise.resolve()),
   };
   const api = createMockApiFromLocation(`?latency=0&${query}`, { sleep: () => Promise.resolve() });
-  return { services: { api, platform }, platform };
+  return { services: { api, platform, features }, platform };
 }
 
 /** Pretends the player's device has (or has not) asked for reduced motion. */

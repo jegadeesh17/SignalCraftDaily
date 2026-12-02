@@ -213,7 +213,7 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
       {game.isArchive && (
         <p className="archive-strip">
           Archive · No.&nbsp;{puzzle.number}
-          <span> · your streak is not affected</span>
+          {services.features.streak && <span> · your streak is not affected</span>}
         </p>
       )}
       {screen === 'end' ? (
@@ -259,7 +259,7 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
           puzzle={puzzle}
           initialPlacements={seed}
           improving={improving}
-          canReveal={loggedIn && session.status === 'new' && !improving}
+          canReveal={services.features.reveal && loggedIn && session.status === 'new' && !improving}
           revealCostsStreak={!game.isArchive}
           notice={notice}
           onEdit={() => setNotice(null)}

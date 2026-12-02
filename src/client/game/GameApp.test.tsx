@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClientFeatures } from '../boot';
 import { setReducedMotion, testServices } from '../testing';
 import { GameApp } from './GameApp';
 
@@ -13,9 +14,12 @@ const focusCell = (r: number, c: number) => act(() => cell(r, c).focus());
 const status = () => document.querySelector('.status-text')?.textContent ?? '';
 const trayButton = (name: RegExp) => screen.getByRole('button', { name });
 
-async function open(query: string, opts: { canComment?: boolean; tutorialDone?: boolean } = {}) {
+async function open(
+  query: string,
+  opts: { canComment?: boolean; tutorialDone?: boolean; features?: ClientFeatures } = {}
+) {
   if (opts.tutorialDone !== false) localStorage.setItem('signalcraft:v1:tutorial', '1');
-  const made = testServices(query, opts.canComment);
+  const made = testServices(query, opts.canComment, opts.features);
   render(<GameApp services={made.services} />);
   return made;
 }
@@ -32,6 +36,17 @@ function placeSolutionForPuzzle1() {
 }
 
 const run = () => fireEvent.click(screen.getByRole('button', { name: 'Run pulse' }));
+const playTodays = () => screen.findByRole('button', { name: 'Play today’s puzzle' }, { timeout: 3000 });
+
+/** Places and turns the practice Bend, runs it, and waits for the hand-off button. */
+async function solveTutorial(): Promise<HTMLElement> {
+  await screen.findByRole('heading', { name: /Practice/ });
+  tap(1, 1);
+  tap(1, 1);
+  tap(1, 1);
+  run();
+  return playTodays();
+}
 const panel = () => screen.findByRole('group', { name: /Panel, 6 by 6/ });
 const logRegion = (timeout = 3000) => screen.findByRole('region', { name: 'Daily log' }, { timeout });
 
@@ -112,6 +127,86 @@ describe('first-time tutorial', () => {
   it('AC-27 a logged-out player who finished it (stored on this device) goes straight to the puzzle', async () => {
     await open('scenario=logged-out');
     expect(await screen.findByRole('heading', { name: /No\.\s*1/ })).toBeTruthy();
+  });
+});
+
+describe('tutorial hand-off', () => {
+  it('AC-115 nothing but the button opens the daily puzzle, and Skip and RUN stay hidden while the strip shows', async () => {
+    await open('scenario=new', { tutorialDone: false });
+    const go = await solveTutorial();
+    expect(screen.getByRole('heading', { name: 'You did it' })).toBeTruthy();
+
+    // Keys, taps on the practice panel, an outside click and plain waiting do not move on.
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: ' ' });
+    fireEvent.click(document.body);
+    tap(1, 1);
+    fireEvent.click(screen.getByRole('group', { name: 'Practice panel, 3 by 3' }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    });
+
+    expect(screen.getByRole('heading', { name: 'You did it' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Practice/ })).toBeTruthy();
+    expect(document.querySelectorAll('[data-cell]')).toHaveLength(9);
+    expect(screen.queryByRole('heading', { name: /No\.\s*1/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Skip tutorial' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run pulse' })).toBeNull();
+
+    // Only activating the button opens today's puzzle; it holds focus so Enter does that.
+    expect(document.activeElement).toBe(go);
+    fireEvent.click(go);
+    expect(await screen.findByRole('heading', { name: /No\.\s*1/ })).toBeTruthy();
+    expect(document.querySelectorAll('[data-cell]')).toHaveLength(36);
+    expect(screen.queryByRole('heading', { name: 'You did it' })).toBeNull();
+  });
+
+  it('AC-116 a logged-in solve calls tutorialDone() before the strip appears, so reopening skips the tutorial', async () => {
+    const { services } = await open('scenario=new', { tutorialDone: false });
+    // Record whether the strip was already on screen each time the server is told.
+    const realTutorialDone = services.api.tutorialDone.bind(services.api);
+    const stripShowing: boolean[] = [];
+    services.api.tutorialDone = () => {
+      stripShowing.push(screen.queryByRole('button', { name: 'Play today’s puzzle' }) !== null);
+      return realTutorialDone();
+    };
+
+    await solveTutorial();
+    expect(stripShowing).toEqual([false]);
+    expect(localStorage.getItem('signalcraft:v1:tutorial')).toBe('1');
+
+    // Close the view with the strip still showing, then open the post again. Local storage
+    // is cleared so only the server's flag can decide.
+    cleanup();
+    localStorage.clear();
+    render(<GameApp services={services} />);
+    expect(await screen.findByRole('heading', { name: /No\.\s*1/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Practice/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Skip tutorial' })).toBeNull();
+    expect(stripShowing).toHaveLength(1);
+  });
+
+  it('AC-116 a logged-out solve marks the tutorial done on this device without calling the server', async () => {
+    const { services } = await open('scenario=logged-out', { tutorialDone: false });
+    const done = vi.spyOn(services.api, 'tutorialDone');
+    await solveTutorial();
+    expect(done).not.toHaveBeenCalled();
+    expect(localStorage.getItem('signalcraft:v1:tutorial')).toBe('1');
+
+    cleanup();
+    render(<GameApp services={services} />);
+    expect(await screen.findByRole('heading', { name: /No\.\s*1/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Practice/ })).toBeNull();
+  });
+
+  it('AC-116 closing the view before the solve leaves the tutorial to start again', async () => {
+    const { services } = await open('scenario=new', { tutorialDone: false });
+    await screen.findByRole('heading', { name: /Practice/ });
+    cleanup();
+    localStorage.clear();
+    render(<GameApp services={services} />);
+    expect(await screen.findByRole('heading', { name: /Practice/ })).toBeTruthy();
   });
 });
 
@@ -559,6 +654,64 @@ describe('share and flair', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show my streak as flair' }));
     expect(await screen.findByText('Flair unavailable here')).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('a server that does not yet serve streaks, share, flair or reveal', () => {
+  const LIVE: ClientFeatures = { streak: false, share: false, flair: false, reveal: false };
+
+  it('draws a solved end card with the rank, parts, Par, countdown and Improve, and none of the unserved controls', async () => {
+    const { services } = await open('scenario=returning', { features: LIVE });
+    const share = vi.spyOn(services.api, 'share');
+    const setFlair = vi.spyOn(services.api, 'setFlair');
+    await panel();
+    placeSolutionForPuzzle1();
+    run();
+    const log = await logRegion();
+    expect(within(log).getByText('Par')).toBeTruthy();
+    expect(within(log).getByText(/3 parts · Par\s*3/)).toBeTruthy();
+    expect(within(log).getByText(/^\d\d:\d\d:\d\d$/)).toBeTruthy();
+    expect(within(log).getByRole('button', { name: 'Improve' })).toBeTruthy();
+    expect(within(log).queryByText('day streak')).toBeNull();
+    expect(within(log).queryByText(/Counts once your result is saved/)).toBeNull();
+    expect(within(log).queryByRole('button', { name: /Share/ })).toBeNull();
+    expect(within(log).queryByText(/Streak flair|Show my streak/)).toBeNull();
+    expect(share).not.toHaveBeenCalled();
+    expect(setFlair).not.toHaveBeenCalled();
+  });
+
+  it('lands a returning solver on the end card without a streak', async () => {
+    await open('scenario=solved', { features: LIVE });
+    const log = await logRegion();
+    expect(within(log).queryByText('day streak')).toBeNull();
+    expect(within(log).queryByRole('button', { name: /Share/ })).toBeNull();
+    expect(within(log).getByRole('button', { name: 'Improve' })).toBeTruthy();
+  });
+
+  it('never offers Reveal solution, even after a run', async () => {
+    await open('scenario=returning', { features: LIVE });
+    await panel();
+    run();
+    expect(screen.queryByRole('button', { name: 'Reveal solution' })).toBeNull();
+  });
+
+  it('offers a logged-out player a login that promises only what is saved, with no Share', async () => {
+    const { platform } = await open('scenario=logged-out', { features: LIVE });
+    await panel();
+    placeSolutionForPuzzle1();
+    run();
+    const log = await logRegion();
+    expect(within(log).queryByRole('button', { name: /streak/ })).toBeNull();
+    expect(within(log).queryByRole('button', { name: /Share/ })).toBeNull();
+    fireEvent.click(within(log).getByRole('button', { name: 'Log in to save your result' }));
+    expect(platform.showLogin).toHaveBeenCalled();
+  });
+
+  it('keeps the archive strip free of streak wording', async () => {
+    await open('scenario=returning&archive=1', { features: LIVE });
+    await panel();
+    expect(document.querySelector('.archive-strip')?.textContent).toMatch(/Archive · No\.\s*1/);
+    expect(document.querySelector('.archive-strip')?.textContent).not.toMatch(/streak/);
   });
 });
 
