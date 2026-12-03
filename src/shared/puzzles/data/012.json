@@ -1,0 +1,16 @@
+{
+  "number": 12,
+  "difficulty": 3,
+  "rows": ["..C#C.", "......", "a..#..", "A.....", "A.....", "..#c.."],
+  "tray": { "bend": 3, "splitter": 2, "inverter": 2, "bridge": 2 },
+  "par": 7,
+  "solution": [
+    { "row": 2, "col": 2, "part": "splitter", "orientation": 0 },
+    { "row": 1, "col": 2, "part": "inverter", "orientation": 0 },
+    { "row": 3, "col": 2, "part": "bridge", "orientation": 0 },
+    { "row": 4, "col": 2, "part": "bend", "orientation": 1 },
+    { "row": 3, "col": 3, "part": "splitter", "orientation": 3 },
+    { "row": 3, "col": 4, "part": "bend", "orientation": 1 },
+    { "row": 3, "col": 1, "part": "inverter", "orientation": 0 }
+  ]
+}

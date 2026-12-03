@@ -1,0 +1,13 @@
+{
+  "number": 8,
+  "difficulty": 1,
+  "rows": [".a.c..", "..#...", "..#..#", ".....A", ".#....", "...#C."],
+  "tray": { "bend": 4, "bridge": 2 },
+  "par": 4,
+  "solution": [
+    { "row": 3, "col": 1, "part": "bend", "orientation": 2 },
+    { "row": 3, "col": 3, "part": "bridge", "orientation": 0 },
+    { "row": 4, "col": 3, "part": "bend", "orientation": 2 },
+    { "row": 4, "col": 4, "part": "bend", "orientation": 0 }
+  ]
+}

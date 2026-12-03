@@ -740,3 +740,2585 @@ exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 
   ],
 }
 `;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 6 1`] = `
+{
+  "ends": [
+    {
+      "col": 3,
+      "colour": "cyan",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 1,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 6,
+    },
+    {
+      "col": 4,
+      "colour": "amber",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 0,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 7,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 3,
+      "colour": "cyan",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 1,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "amber",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 7 1`] = `
+{
+  "ends": [
+    {
+      "col": 2,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 4,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 6,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+  ],
+  "partsUsed": 3,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 2,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 8 1`] = `
+{
+  "ends": [
+    {
+      "col": 4,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 0,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+  ],
+  "partsUsed": 4,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 9 1`] = `
+{
+  "ends": [
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 2,
+      "step": 4,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 1,
+      "step": 5,
+    },
+    {
+      "col": 1,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 5,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 1,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 2,
+      "wrongHit": false,
+    },
+    {
+      "col": 1,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 10 1`] = `
+{
+  "ends": [
+    {
+      "col": 1,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 4,
+      "colour": "amber",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 6,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 5,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 1,
+      },
+    ],
+  ],
+  "partsUsed": 5,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 1,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "amber",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 11 1`] = `
+{
+  "ends": [
+    {
+      "col": 2,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 5,
+    },
+    {
+      "col": 2,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 6,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 5,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 4,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 6,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 2,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 2,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 12 1`] = `
+{
+  "ends": [
+    {
+      "col": 2,
+      "colour": "cyan",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 4,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 5,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 6,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 5,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "W",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 7,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 2,
+      "colour": "cyan",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 13 1`] = `
+{
+  "ends": [
+    {
+      "col": 4,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 4,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 5,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 7,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 8,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "W",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+  ],
+  "partsUsed": 7,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 4,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "amber",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 14 1`] = `
+{
+  "ends": [
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 2,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 5,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+      {
+        "col": 5,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 5,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+    ],
+  ],
+  "partsUsed": 3,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 2,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 15 1`] = `
+{
+  "ends": [
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 1,
+      "step": 7,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 8,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 0,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 4,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 1,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 16 1`] = `
+{
+  "ends": [
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 2,
+      "step": 4,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 1,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 8,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 0,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 5,
+      },
+    ],
+  ],
+  "partsUsed": 5,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 1,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 2,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 17 1`] = `
+{
+  "ends": [
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 1,
+      "step": 6,
+    },
+    {
+      "col": 3,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 9,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 5,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 0,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 0,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 0,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 0,
+      },
+    ],
+  ],
+  "partsUsed": 5,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 1,
+      "wrongHit": false,
+    },
+    {
+      "col": 3,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 18 1`] = `
+{
+  "ends": [
+    {
+      "col": 1,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 6,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 5,
+        "colour": "amber",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "W",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "W",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 6,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 1,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 19 1`] = `
+{
+  "ends": [
+    {
+      "col": 3,
+      "colour": "amber",
+      "heading": "N",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 5,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 5,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 3,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 8,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 0,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 7,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 3,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 3,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 20 1`] = `
+{
+  "ends": [
+    {
+      "col": 3,
+      "colour": "amber",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 0,
+      "step": 6,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 6,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 7,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "heading": "S",
+      "reason": "absorbed",
+      "row": 5,
+      "step": 8,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 0,
+      },
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "N",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "S",
+        "row": 1,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "W",
+        "row": 0,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 2,
+      },
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 4,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 3,
+      },
+      {
+        "col": 4,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "S",
+        "row": 4,
+      },
+    ],
+  ],
+  "partsUsed": 7,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 3,
+      "colour": "amber",
+      "lit": true,
+      "row": 0,
+      "wrongHit": false,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "amber",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+    {
+      "col": 4,
+      "colour": "cyan",
+      "lit": true,
+      "row": 5,
+      "wrongHit": false,
+    },
+  ],
+}
+`;
+
+exports[`puzzle library content > AC-13: golden trace of the solution to puzzle 21 1`] = `
+{
+  "ends": [
+    {
+      "col": 5,
+      "colour": "cyan",
+      "heading": "E",
+      "reason": "absorbed",
+      "row": 4,
+      "step": 5,
+    },
+    {
+      "col": 0,
+      "colour": "cyan",
+      "heading": "W",
+      "reason": "absorbed",
+      "row": 1,
+      "step": 7,
+    },
+  ],
+  "frames": [
+    [
+      {
+        "col": 0,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 5,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 3,
+      },
+      {
+        "col": 2,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "N",
+        "row": 2,
+      },
+      {
+        "col": 3,
+        "colour": "amber",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 3,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 1,
+      },
+      {
+        "col": 4,
+        "colour": "cyan",
+        "heading": "E",
+        "row": 4,
+      },
+    ],
+    [
+      {
+        "col": 2,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 1,
+      },
+    ],
+    [
+      {
+        "col": 1,
+        "colour": "cyan",
+        "heading": "W",
+        "row": 1,
+      },
+    ],
+  ],
+  "partsUsed": 3,
+  "shorts": [],
+  "solved": true,
+  "targets": [
+    {
+      "col": 0,
+      "colour": "cyan",
+      "lit": true,
+      "row": 1,
+      "wrongHit": false,
+    },
+    {
+      "col": 5,
+      "colour": "cyan",
+      "lit": true,
+      "row": 4,
+      "wrongHit": false,
+    },
+  ],
+}
+`;

@@ -1,0 +1,14 @@
+{
+  "number": 10,
+  "difficulty": 2,
+  "rows": [".A..C.", "......", "..#...", "#.....", "......", "..c.A."],
+  "tray": { "bend": 2, "splitter": 2, "inverter": 3 },
+  "par": 5,
+  "solution": [
+    { "row": 3, "col": 2, "part": "splitter", "orientation": 3 },
+    { "row": 3, "col": 1, "part": "bend", "orientation": 2 },
+    { "row": 2, "col": 1, "part": "inverter", "orientation": 0 },
+    { "row": 3, "col": 4, "part": "splitter", "orientation": 0 },
+    { "row": 4, "col": 4, "part": "inverter", "orientation": 0 }
+  ]
+}
