@@ -5,6 +5,7 @@ import { getPuzzle } from '../../shared/puzzles/library';
 import { createFakeReddit } from '../platform/fake-reddit';
 import type { RequestCtx } from '../platform/context';
 import { createMemoryRedis } from '../store/memory-redis';
+import type { RedisLike } from '../store/redis-like';
 import { createResultStore, SaveBusyError } from '../store/results';
 import { ApiError } from './errors';
 import { createGameService } from './service';
@@ -25,12 +26,29 @@ function ctx(over: Partial<RequestCtx> = {}): RequestCtx {
 }
 
 async function setup(now: Date = DAY_ONE) {
-  const store = createResultStore(createMemoryRedis());
+  const { redis, reads } = trackRedisReads(createMemoryRedis());
+  const store = createResultStore(redis);
   const reddit = createFakeReddit();
   let current = now;
   const service = createGameService({ store, reddit, clock: () => current, launch: LAUNCH });
   await store.bindPost(POST, 1);
-  return { store, reddit, service, setNow: (d: Date) => (current = d) };
+  return { store, reddit, service, reads, setNow: (d: Date) => (current = d) };
+}
+
+function trackRedisReads(inner: RedisLike): { redis: RedisLike; reads: string[] } {
+  const reads: string[] = [];
+  return {
+    reads,
+    redis: {
+      ...inner,
+      get: (key) => (reads.push(key), inner.get(key)),
+      hGet: (key, field) => (reads.push(key), inner.hGet(key, field)),
+      hGetAll: (key) => (reads.push(key), inner.hGetAll(key)),
+      zScore: (key, member) => (reads.push(key), inner.zScore(key, member)),
+      zCard: (key) => (reads.push(key), inner.zCard(key)),
+      zRange: (key, min, max, options) => (reads.push(key), inner.zRange(key, min, max, options)),
+    },
+  };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<ApiError> {
@@ -148,7 +166,8 @@ describe('splash', () => {
       rows: [...puzzle.rows],
     });
     expect(res.isArchive).toBe(false);
-    expect(res.solvers).toBeNull();
+    expect(res.solvers).toBe(0);
+    expect(res.player).toEqual({ streak: 0 });
     expect(res.me).toBeNull();
     expect(keysAtAnyDepth(JSON.parse(JSON.stringify(res)))).not.toContain('solution');
   });
@@ -158,12 +177,66 @@ describe('splash', () => {
     expect((await service.splash(ctx())).isArchive).toBe(true);
   });
 
-  it('shows me with rank and best parts once solved, and never for a logged-out viewer', async () => {
+  it('AC-20: solvers reports the puzzle solver count from stats', async () => {
+    const { service } = await setup();
+    expect((await service.splash(ctx())).solvers).toBe(0);
+    await service.solve(ctx({ userId: 'u1' }), { puzzle: 1, placements: PAR_SOLUTION });
+    await service.solve(ctx({ userId: 'u1' }), { puzzle: 1, placements: ABOVE_PAR });
+    await service.solve(ctx({ userId: 'u2' }), { puzzle: 1, placements: PAR_SOLUTION });
+    expect((await service.splash(ctx({ userId: 'u3' }))).solvers).toBe(2);
+  });
+
+  it('AC-21: shows me with rank and best parts once solved, and never for a logged-out viewer', async () => {
     const { service } = await setup();
     await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
     expect((await service.splash(ctx())).me).toEqual({ rank: 'solved', bestParts: puzzle.par + 1 });
     const out = await service.splash(ctx({ userId: undefined, username: undefined }));
     expect(out.me).toBeNull();
+  });
+
+  it('AC-113: shows the current streak, including on an archive post, and 0 after a missed day', async () => {
+    const { service, store, setNow } = await setup();
+    for (let day = 1; day <= 4; day += 1) {
+      const p = getPuzzle(day);
+      if (!p) throw new Error(`puzzle ${String(day)} missing from the library`);
+      const postId = `t3_post${String(day)}`;
+      await store.bindPost(postId, day);
+      setNow(new Date(Date.UTC(2026, 11, 7 + day, 10, 0, 0)));
+      await service.solve(ctx({ postId }), { puzzle: day, placements: [...p.solution] });
+    }
+    await store.bindPost('t3_post5', 5);
+    setNow(new Date('2026-12-12T10:00:00Z'));
+
+    const todaySplash = await service.splash(ctx({ postId: 't3_post5' }));
+    expect(todaySplash.isArchive).toBe(false);
+    expect(todaySplash.player).toEqual({ streak: 4 });
+    expect(todaySplash.me).toBeNull();
+
+    const archiveSplash = await service.splash(ctx({ postId: POST }));
+    expect(archiveSplash.isArchive).toBe(true);
+    expect(archiveSplash.player).toEqual({ streak: 4 });
+    expect(archiveSplash.me).toEqual({ rank: 'par', bestParts: puzzle.par });
+
+    // Missing day 5 drops the shown streak to 0 on both today's post and the archive post.
+    setNow(new Date('2026-12-13T10:00:00Z'));
+    expect((await service.splash(ctx({ postId: 't3_post5' }))).player).toEqual({ streak: 0 });
+    const staleArchive = await service.splash(ctx({ postId: POST }));
+    expect(staleArchive.player).toEqual({ streak: 0 });
+    expect(staleArchive.me).toEqual({ rank: 'par', bestParts: puzzle.par });
+  });
+
+  it('AC-114: when userId is absent, returns player null, me null and reads no u: keys', async () => {
+    const { service, reads } = await setup();
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+
+    for (const missingUserId of [undefined, null as unknown as string, '']) {
+      reads.length = 0;
+      const out = await service.splash(ctx({ userId: missingUserId, username: undefined }));
+      expect(out.player).toBeNull();
+      expect(out.me).toBeNull();
+      expect(out.solvers).toBe(1);
+      expect(reads.filter((key) => key.startsWith('u:'))).toEqual([]);
+    }
   });
 
   it('404 unbound-post for an unbound post', async () => {

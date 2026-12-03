@@ -85,8 +85,11 @@ export function createGameService(deps: GameServiceDeps): GameService {
     async splash(ctx) {
       const puzzle = await boundPuzzle(ctx);
       const today = todayNumber();
-      const view =
-        ctx.userId === undefined ? null : await store.playerView(ctx.userId, puzzle.number, today);
+      const userId = ctx.userId !== undefined && ctx.userId !== null && ctx.userId !== '' ? ctx.userId : null;
+      const [stats, view] = await Promise.all([
+        store.stats(puzzle.number, puzzle.par),
+        userId === null ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
+      ]);
       const best = view?.state === 'solved' ? view.best : null;
       return {
         puzzle: {
@@ -96,7 +99,8 @@ export function createGameService(deps: GameServiceDeps): GameService {
           rows: [...puzzle.rows],
         },
         isArchive: puzzle.number < today,
-        solvers: null,
+        solvers: stats.solvers,
+        player: view === null ? null : { streak: view.streak },
         me: best === null ? null : { rank: rankFor(best.parts, puzzle.par), bestParts: best.parts },
       };
     },

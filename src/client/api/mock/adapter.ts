@@ -170,6 +170,7 @@ export function createMockApi(config: MockConfig, deps: MockDeps = {}): GameApi 
         puzzle: { number: pub.number, par: pub.par, difficulty: pub.difficulty, rows: pub.rows },
         isArchive: config.archive,
         solvers: statsOf(state).solvers,
+        player: loggedOut ? null : { streak: state.streak },
         me:
           !loggedOut && state.status === 'solved' && state.best
             ? { rank: state.best.rank, bestParts: state.best.parts }

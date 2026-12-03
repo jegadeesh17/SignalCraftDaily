@@ -36,6 +36,8 @@ export interface SplashResponse {
   puzzle: Pick<PublicPuzzle, 'number' | 'par' | 'difficulty' | 'rows'>;
   isArchive: boolean;
   solvers: number | null;
+  /** Null when logged out (ADR-0009). */
+  player: { streak: number } | null;
   me: { rank: Rank; bestParts: number } | null;
 }
 

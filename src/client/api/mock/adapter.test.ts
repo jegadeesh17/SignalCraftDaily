@@ -100,12 +100,14 @@ describe('scenarios', () => {
     expect(game.player).toMatchObject({ tutorialDone: true, state: 'new', best: null, streak: 4 });
   });
 
-  it('AC-60: solved: opens with their best board, which solves in Par parts', async () => {
+  it('AC-60, AC-21: solved: opens with their best board, which solves in Par parts', async () => {
     const game = await make('?scenario=solved').game();
     expect(game.player?.state).toBe('solved');
     expect(game.player?.best).toMatchObject({ parts: puzzle1.par, rank: 'par' });
     expect(game.player?.best?.placements).toEqual(puzzle1.solution);
-    const splash = await make('?scenario=solved').splash();
+    const splash = await make('?scenario=solved&solvers=10').splash();
+    expect(splash.player).toEqual({ streak: 5 });
+    expect(splash.solvers).toBe(11);
     expect(splash.me).toEqual({ rank: 'par', bestParts: puzzle1.par });
   });
 
@@ -127,15 +129,29 @@ describe('scenarios', () => {
     expect(await failureOf(api.solve(solveReq()))).toEqual({ kind: 'rejected', code: 'revealed' });
   });
 
-  it('AC-63: logged-out: no player, and every player call is refused', async () => {
-    const api = make('?scenario=logged-out');
+  it('AC-63, AC-114: logged-out: no player, and every player call is refused', async () => {
+    const api = make('?scenario=logged-out&solvers=12');
     expect((await api.game()).player).toBeNull();
-    expect((await api.splash()).me).toBeNull();
+    expect(await api.splash()).toMatchObject({ player: null, me: null, solvers: 12 });
     expect(await failureOf(api.solve(solveReq()))).toEqual({ kind: 'rejected', code: 'logged-out' });
     expect(await failureOf(api.tutorialDone())).toEqual({ kind: 'rejected', code: 'logged-out' });
     expect(await failureOf(api.share({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'logged-out' });
     expect(await failureOf(api.reveal({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'logged-out' });
     expect(await failureOf(api.setFlair({ on: true }))).toEqual({ kind: 'rejected', code: 'logged-out' });
+  });
+
+  it('AC-20, AC-113: splash carries player streak (including 0 and archive) and solvers count', async () => {
+    const fresh = await make('?scenario=new&solvers=0').splash();
+    expect(fresh).toMatchObject({ player: { streak: 0 }, me: null, solvers: 0, isArchive: false });
+
+    const returning = await make('?scenario=returning&solvers=7').splash();
+    expect(returning).toMatchObject({ player: { streak: 4 }, me: null, solvers: 7, isArchive: false });
+
+    const archive = await make('?scenario=returning&archive=1&solvers=7').splash();
+    expect(archive).toMatchObject({ player: { streak: 4 }, me: null, solvers: 7, isArchive: true });
+
+    const revealed = await make('?scenario=revealed').splash();
+    expect(revealed).toMatchObject({ player: { streak: 0 }, me: null });
   });
 
   it('flair-prompt: opens solved with the prompt, warning about existing flair', async () => {
