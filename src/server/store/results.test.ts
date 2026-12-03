@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Placement } from '../../shared/engine';
 import { createMemoryRedis } from './memory-redis';
 import { nextBest } from './progress';
-import { createResultStore, type VerifiedSolve } from './results';
+import { createResultStore, SaveBusyError, type VerifiedSolve } from './results';
 
 const A: Placement = { row: 1, col: 1, part: 'bend', orientation: 0 };
 const B: Placement = { row: 2, col: 2, part: 'splitter', orientation: 1 };
@@ -195,6 +195,182 @@ describe('results store: recording solves', () => {
     const { store, redis } = setup();
     await redis.hSet('u:u1:puzzles', { '7': JSON.stringify({ v: 2, state: 'solved' }) });
     await expect(store.playerView('u1', 7, 7)).rejects.toThrow(/u:u1:puzzles/);
+  });
+});
+
+describe('results store: save lock (ADR-0012)', () => {
+  const T0 = new Date('2026-12-10T08:00:00Z');
+
+  function lockSetup() {
+    let clock = T0;
+    const redis = createMemoryRedis(() => clock);
+    const waits: number[] = [];
+    let tokens = 0;
+    const store = createResultStore(redis, {
+      now: () => clock,
+      sleep: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+      newToken: () => `token-${String(++tokens)}`,
+    });
+    return { redis, store, waits, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
+  }
+
+  const holdFor = (ms: number) => ({ expiration: new Date(T0.getTime() + ms) });
+
+  it('retries a lock held by another save, then throws SaveBusyError and writes nothing', async () => {
+    const { redis, store, waits } = lockSetup();
+    await redis.set('lock:u1:7', 'other-token', holdFor(60_000));
+    await expect(store.recordSolve('u1', solve(3, [A, B, C]))).rejects.toBeInstanceOf(SaveBusyError);
+    expect(waits).toHaveLength(4);
+    [50, 100, 200, 400].forEach((base, i) => {
+      expect(waits[i]).toBeGreaterThanOrEqual(base);
+      expect(waits[i]).toBeLessThanOrEqual(base + 25);
+    });
+    expect(await redis.hGetAll('u:u1:puzzles')).toEqual({});
+    expect(await redis.zCard('p:7:best')).toBe(0);
+    expect(await redis.get('lock:u1:7')).toBe('other-token');
+  });
+
+  it('takes the lock when the holder lets go during the retries', async () => {
+    const { redis } = lockSetup();
+    await redis.set('lock:u1:7', 'other-token', holdFor(60_000));
+    let sleeps = 0;
+    const patient = createResultStore(redis, {
+      now: () => T0,
+      sleep: async () => {
+        sleeps += 1;
+        if (sleeps === 2) await redis.del('lock:u1:7');
+      },
+    });
+    const outcome = await patient.recordSolve('u1', solve(3, [A, B, C]));
+    expect(outcome.improved).toBe(true);
+    expect(sleeps).toBe(2);
+  });
+
+  it('releases the lock after a save, and after a save that fails', async () => {
+    const { redis, store } = lockSetup();
+    await store.recordSolve('u1', solve(3, [A, B, C]));
+    expect(await redis.get('lock:u1:7')).toBeUndefined();
+    await redis.hSet('u:u1:puzzles', { '8': JSON.stringify({ v: 2, state: 'solved' }) });
+    await expect(store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 8 }))).rejects.toThrow(/u:u1:puzzles/);
+    expect(await redis.get('lock:u1:8')).toBeUndefined();
+  });
+
+  it('holds the lock with its own token while it writes', async () => {
+    const { redis } = lockSetup();
+    const seen: Array<string | undefined> = [];
+    const spy = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'hSet') {
+          return async (key: string, values: Record<string, string>) => {
+            seen.push(await redis.get('lock:u1:7'));
+            return target.hSet(key, values);
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    const locked = createResultStore(spy, { now: () => T0, newToken: () => 'mine' });
+    await locked.recordSolve('u1', solve(3, [A, B, C]));
+    expect(seen).toEqual(['mine']);
+  });
+
+  it('claims the lock with set nx and an expiry 5 seconds ahead', async () => {
+    const { redis } = lockSetup();
+    const claims: Array<{ key: string; value: string; nx?: boolean; expiration?: Date }> = [];
+    const spy = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'set') {
+          return (key: string, value: string, options?: { nx?: boolean; expiration?: Date }) => {
+            claims.push({ key, value, ...options });
+            return target.set(key, value, options);
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    await createResultStore(spy, { now: () => T0, newToken: () => 'mine' }).recordSolve('u1', solve(3, [A, B, C]));
+    expect(claims).toEqual([
+      { key: 'lock:u1:7', value: 'mine', nx: true, expiration: new Date(T0.getTime() + 5000) },
+    ]);
+  });
+
+  it('does not remove a lock that now belongs to another save', async () => {
+    const { redis } = lockSetup();
+    const stealing = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'hSet') {
+          return async (key: string, values: Record<string, string>) => {
+            const added = await target.hSet(key, values);
+            await target.set('lock:u1:7', 'someone-else', holdFor(60_000));
+            return added;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    await createResultStore(stealing, { now: () => T0, newToken: () => 'mine' }).recordSolve('u1', solve(3, [A, B, C]));
+    expect(await redis.get('lock:u1:7')).toBe('someone-else');
+  });
+
+  it('takes over a lock that has expired', async () => {
+    const { redis, store, waits, advance } = lockSetup();
+    await redis.set('lock:u1:7', 'crashed-save', holdFor(5000));
+    advance(5001);
+    const outcome = await store.recordSolve('u1', solve(3, [A, B, C]));
+    expect(outcome.improved).toBe(true);
+    expect(waits).toEqual([]);
+    expect(await redis.get('lock:u1:7')).toBeUndefined();
+  });
+
+  it('does not block another player or another puzzle', async () => {
+    const { redis, store } = lockSetup();
+    await redis.set('lock:u1:7', 'other-token', holdFor(60_000));
+    await store.recordSolve('u2', solve(3, [A, B, C]));
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 8 }));
+    expect(await redis.zScore('p:7:best', 'u2')).toBe(3);
+    expect(await redis.zScore('p:8:best', 'u1')).toBe(3);
+  });
+
+  it.each([
+    ['the better save first', [solve(3, [A, B, C]), solve(4, [A, B, C, A])]],
+    ['the worse save first', [solve(4, [A, B, C, A]), solve(3, [A, B, C])]],
+  ])('AC-57, AC-58: two overlapping saves keep the better result when %s', async (_label, saves) => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => new Promise((resolve) => setTimeout(resolve, 1)) });
+    await Promise.all(saves.map((s) => store.recordSolve('u1', s)));
+    expect((await store.playerView('u1', 7, 7)).best?.parts).toBe(3);
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
+  });
+
+  it('the stats score never moves to a worse count', async () => {
+    const { redis, store } = lockSetup();
+    await store.recordSolve('u1', solve(3, [A, B, C]));
+    await store.recordSolve('u1', solve(5, [A, A, A, A, A]));
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
+    await store.recordSolve('u1', solve(2, [A, B]));
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(2);
+    await store.recordSolve('u1', solve(4, [A, B, C, A]));
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(2);
+  });
+
+  it('a save that does not improve puts a missing stats score right', async () => {
+    const { redis, store } = lockSetup();
+    await store.recordSolve('u1', solve(3, [A, B, C]));
+    await redis.zRem('p:7:best', ['u1']);
+    const outcome = await store.recordSolve('u1', solve(4, [A, B, C, A]));
+    expect(outcome.improved).toBe(false);
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
+  });
+
+  it('a save that does not improve puts a worse stats score right', async () => {
+    const { redis, store } = lockSetup();
+    await store.recordSolve('u1', solve(3, [A, B, C]));
+    await redis.zAdd('p:7:best', { member: 'u1', score: 5 });
+    await store.recordSolve('u1', solve(3, [A, B, C]));
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
   });
 });
 

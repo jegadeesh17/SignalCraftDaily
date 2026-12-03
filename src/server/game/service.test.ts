@@ -5,7 +5,7 @@ import { getPuzzle } from '../../shared/puzzles/library';
 import { createFakeReddit } from '../platform/fake-reddit';
 import type { RequestCtx } from '../platform/context';
 import { createMemoryRedis } from '../store/memory-redis';
-import { createResultStore } from '../store/results';
+import { createResultStore, SaveBusyError } from '../store/results';
 import { ApiError } from './errors';
 import { createGameService } from './service';
 
@@ -255,6 +255,28 @@ describe('solve', () => {
     expect(res.improved).toBe(false);
     expect(res.best).toEqual({ parts: puzzle.par, rank: 'par', placements: PAR_SOLUTION });
     expect((await service.game(ctx())).player?.best?.parts).toBe(puzzle.par);
+  });
+
+  it('ADR-0012: a save that cannot take the lock is answered 503 server-error and stores nothing', async () => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => Promise.resolve() });
+    await store.bindPost(POST, 1);
+    const service = createGameService({ store, reddit: createFakeReddit(), clock: () => DAY_ONE, launch: LAUNCH });
+    await redis.set('lock:u1:1', 'another-save', { expiration: new Date(DAY_ONE.getTime() + 3_600_000) });
+    const error = await rejection(service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION }));
+    expect([error.code, error.status]).toEqual(['server-error', 503]);
+    expect(await redis.hGetAll('u:u1:puzzles')).toEqual({});
+    expect(await redis.zCard('p:1:best')).toBe(0);
+  });
+
+  it('ADR-0012: an error other than a busy lock is not turned into a 503', async () => {
+    const { service, store } = await setup();
+    store.recordSolve = () => Promise.reject(new RangeError('boom'));
+    await expect(service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION })).rejects.toThrow(RangeError);
+  });
+
+  it('ADR-0012: SaveBusyError is the error the store throws for a busy lock', () => {
+    expect(new SaveBusyError('u1', 1)).toBeInstanceOf(Error);
   });
 
   it('AC-63: a logged-out solve is rejected 401 and stores nothing', async () => {

@@ -11,7 +11,7 @@ import { getPuzzle, toPublic } from '../../shared/puzzles/library';
 import type { LibraryPuzzle } from '../../shared/puzzles/library';
 import type { RequestCtx } from '../platform/context';
 import type { RedditActions } from '../platform/reddit';
-import type { ResultStore, StoredBest } from '../store/results';
+import { SaveBusyError, type ResultStore, type SolveOutcome, type StoredBest } from '../store/results';
 import { ApiError } from './errors';
 
 export interface GameService {
@@ -111,14 +111,21 @@ export function createGameService(deps: GameServiceDeps): GameService {
       if (verdict.kind === 'unsolved') throw new ApiError('not-solved', 422);
 
       const at = clock();
-      const outcome = await store.recordSolve(ctx.userId, {
-        puzzle: puzzle.number,
-        par: puzzle.par,
-        partsUsed: verdict.partsUsed,
-        placements: [...req.placements],
-        onDay: puzzle.number === puzzleNumberOn(utcDateOf(at), launch),
-        at,
-      });
+      let outcome: SolveOutcome;
+      try {
+        outcome = await store.recordSolve(ctx.userId, {
+          puzzle: puzzle.number,
+          par: puzzle.par,
+          partsUsed: verdict.partsUsed,
+          placements: [...req.placements],
+          onDay: puzzle.number === puzzleNumberOn(utcDateOf(at), launch),
+          at,
+        });
+      } catch (error) {
+        // The save lock stayed busy: nothing was written, and 503 tells the client to retry (ADR-0012).
+        if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
+        throw error;
+      }
       return {
         improved: outcome.improved,
         best: withRank(outcome.best, puzzle.par),

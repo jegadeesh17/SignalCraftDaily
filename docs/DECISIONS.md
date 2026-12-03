@@ -15,6 +15,7 @@ Why SignalCraft Daily is built the way it is: each significant technical choice,
 | [ADR-0009](#adr-0009-the-splash-response-carries-the-viewers-login-state-and-streak) | The splash response carries the viewer's login state and streak | Accepted | 2026-12-02 |
 | [ADR-0010](#adr-0010-post-bindings-live-in-the-results-store) | Post bindings live in the results store | Accepted | 2026-12-02 |
 | [ADR-0011](#adr-0011-rank-is-derived-from-par-not-stored) | Rank is derived from Par, not stored | Accepted | 2026-12-02 |
+| [ADR-0012](#adr-0012-saves-take-a-short-per-player-lock-so-the-better-result-always-wins) | Saves take a short per-player lock so the better result always wins | Accepted | 2026-12-02 |
 
 ## ADR-0001: Build on the Devvit Web React template
 
@@ -137,7 +138,7 @@ We use Devvit Redis behind a small store interface. Each player has three record
 
 - Deleting a user is a short, known list of keys.
 - Reading "% hit Par" lists the members at or under Par; that is fine at hackathon scale and can become a counter later.
-- Two different better results from one player at the same instant could race, and the last write wins; we accept that for the prototype.
+- Two different better results from one player at the same instant could race, and the last write wins; we accept that for the prototype. (Amended by ADR-0012: saves now take a short per-player lock, so the better result always wins.)
 - Key names and value shapes are expensive to change once players have data.
 
 ## ADR-0006: Daily post by config cron with a claim key and job reconciliation
@@ -290,3 +291,31 @@ The project owner chose that rank is never saved. The results store keeps only t
 - The stored player data stays as already designed; no new field is added.
 - The rank rule lives in one place (the shared engine) and is applied in one place (the game service), so the server, the prototype and the game screen cannot disagree about it.
 - The game service must remember to add the rank everywhere it returns a best result, so the tests of its responses must cover each one.
+
+## ADR-0012: Saves take a short per-player lock so the better result always wins
+
+Date: 2026-12-02
+Status: Accepted
+
+### Context
+
+When a player solves a puzzle, the server reads their best result so far, compares the new result with it, and writes the better one back, both to the player's own record and to the puzzle's statistics. These are separate steps with nothing stopping two saves from interleaving. If the same player saves twice for the same puzzle at nearly the same moment (two browser tabs, two devices, or an automatic retry overlapping a new save), both saves can read the old best, and whichever writes last wins, even when it is the worse result. A test that sends a solve using Par (3 parts) and a solve using 4 parts at the same time ended with 4 stored. [ADR-0005](#adr-0005-store-results-in-devvit-redis-with-per-user-hashes-and-a-per-puzzle-sorted-set) accepted this race for the prototype. The project owner has overruled that: the better result must always be kept (AC-57, AC-58).
+
+### Decision
+
+The project owner chose a short lock per player and puzzle. Before a save reads the player's best for a puzzle, it claims a lock record named after that player and puzzle, which disappears by itself after 5 seconds. Only one save can hold it at a time; a second save waits briefly and tries again, up to 5 attempts within about a second. When the save finishes, it removes the lock, but only if the lock is still its own. If a save cannot get the lock after its attempts, it changes nothing and the server answers "temporarily unavailable" (HTTP 503), which the app already treats as "try again later", so the save is retried rather than lost. The same lock covers every operation that rewrites a player's record for a puzzle (solving, and revealing and sharing once they are built). Separately, the puzzle's statistics are only ever updated to a better score, never a worse one, and a save that finds them out of step with the player's best puts them right.
+
+This amends [ADR-0005](#adr-0005-store-results-in-devvit-redis-with-per-user-hashes-and-a-per-puzzle-sorted-set): it replaces that record's accepted race ("the last write wins") and leaves its decision unchanged. It uses only the storage commands the project already relies on.
+
+### Alternatives considered
+
+- **Keep "last write wins":** no extra work per save, but a player who improves their result can see it silently replaced by an older, worse one, which breaks the promise that the best result is kept.
+- **Optimistic transactions (watch a record, then commit only if it did not change):** no lock record and no waiting, but it needs storage commands outside the small set we rely on, and the in-memory test version of storage would have to imitate them faithfully.
+- **Return "conflict" (HTTP 409) when the lock is busy:** the app treats every 4xx answer as a final refusal, so the save would be dropped instead of retried.
+
+### Consequences
+
+- Each save does a little more work: two extra writes (taking and releasing the lock) and two extra reads (checking it is ours).
+- A server that crashes while holding the lock blocks that player's saves for that puzzle for at most 5 seconds; those saves are answered with 503 and retried by the app. Other players and other puzzles are not affected.
+- Removing the lock checks and deletes in two steps. If a save ever took longer than 5 seconds and another save claimed the lock in between, the first could remove the second's lock and let a third overlap. This needs a long stall at exactly the wrong moment; we accept it, and the statistics still never move to a worse score.
+- Overlapping saves wait for each other, so a player saving from two places at once may see one save take up to about a second longer.

@@ -67,9 +67,31 @@ interface PuzzleRecord {
   sharedParts: number | null;
 }
 
+/** Another save held the per-player lock for every attempt, so nothing was written (ADR-0012). */
+export class SaveBusyError extends Error {
+  constructor(userId: string, puzzle: number) {
+    super(`Could not take the save lock for ${userId} on puzzle ${String(puzzle)}`);
+    this.name = 'SaveBusyError';
+  }
+}
+
+/** Hooks that let tests hold, skip and expire the save lock without real waiting. */
+export interface ResultStoreOptions {
+  now?: () => Date;
+  sleep?: (ms: number) => Promise<void>;
+  newToken?: () => string;
+}
+
+/** The lock disappears by itself after this long, so a crashed save cannot block forever. */
+const LOCK_TTL_MS = 5000;
+/** Waits between the up-to-5 attempts to take the lock; each gets up to LOCK_JITTER_MS more. */
+const LOCK_WAITS_MS: readonly number[] = [50, 100, 200, 400];
+const LOCK_JITTER_MS = 25;
+
 const puzzlesKey = (userId: string) => `u:${userId}:puzzles`;
 const prefsKey = (userId: string) => `u:${userId}:prefs`;
 const bestKey = (puzzle: number) => `p:${puzzle}:best`;
+const lockKey = (userId: string, puzzle: number) => `lock:${userId}:${String(puzzle)}`;
 const postKey = (postId: string) => `post:${postId}`;
 
 function requireId(name: string, value: string): void {
@@ -113,7 +135,38 @@ function bestOf(record: PuzzleRecord | null): StoredBest | null {
   return { parts: record.bestParts, placements: record.bestPlacements };
 }
 
-export function createResultStore(redis: RedisLike): ResultStore {
+export function createResultStore(redis: RedisLike, options: ResultStoreOptions = {}): ResultStore {
+  const now = options.now ?? (() => new Date());
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const newToken = options.newToken ?? (() => globalThis.crypto.randomUUID());
+
+  /**
+   * Runs `work` while holding the player's lock for one puzzle (ADR-0012). What a
+   * failed `set nx` returns is not documented, so ownership is confirmed by
+   * reading the token back. Release is read-then-delete: it removes the lock
+   * only while it still holds our token.
+   */
+  async function withSaveLock<T>(userId: string, puzzle: number, work: () => Promise<T>): Promise<T> {
+    const key = lockKey(userId, puzzle);
+    const token = newToken();
+    let held = false;
+    for (let attempt = 0; attempt <= LOCK_WAITS_MS.length && !held; attempt += 1) {
+      if (attempt > 0) {
+        const wait = (LOCK_WAITS_MS[attempt - 1] ?? 0) + Math.floor(Math.random() * (LOCK_JITTER_MS + 1));
+        await sleep(wait);
+      }
+      await redis.set(key, token, { nx: true, expiration: new Date(now().getTime() + LOCK_TTL_MS) });
+      held = (await redis.get(key)) === token;
+    }
+    if (!held) throw new SaveBusyError(userId, puzzle);
+    try {
+      return await work();
+    } finally {
+      if ((await redis.get(key)) === token) await redis.del(key);
+    }
+  }
+
   async function readRecord(userId: string, puzzle: number): Promise<PuzzleRecord | null> {
     const raw = await redis.hGet(puzzlesKey(userId), String(puzzle));
     return raw === undefined ? null : parseRecord(puzzlesKey(userId), String(puzzle), raw);
@@ -141,29 +194,36 @@ export function createResultStore(redis: RedisLike): ResultStore {
       requireId('userId', userId);
       requireCount('puzzle', solve.puzzle);
       requireCount('partsUsed', solve.partsUsed);
-      const record = await readRecord(userId, solve.puzzle);
-      const current = bestOf(record);
-      const candidate: StoredBest = { parts: solve.partsUsed, placements: solve.placements };
-      const { best, improved } = nextBest(current, candidate);
-      if (improved) {
-        const next: PuzzleRecord = {
-          v: 1,
-          state: 'solved',
-          bestParts: best.parts,
-          bestPlacements: best.placements,
-          firstSolvedAt: record?.firstSolvedAt ?? solve.at.toISOString(),
-          sharedParts: record?.sharedParts ?? null,
+      return withSaveLock(userId, solve.puzzle, async () => {
+        const record = await readRecord(userId, solve.puzzle);
+        const current = bestOf(record);
+        const candidate: StoredBest = { parts: solve.partsUsed, placements: solve.placements };
+        const { best, improved } = nextBest(current, candidate);
+        if (improved) {
+          const next: PuzzleRecord = {
+            v: 1,
+            state: 'solved',
+            bestParts: best.parts,
+            bestPlacements: best.placements,
+            firstSolvedAt: record?.firstSolvedAt ?? solve.at.toISOString(),
+            sharedParts: record?.sharedParts ?? null,
+          };
+          await redis.hSet(puzzlesKey(userId), { [String(solve.puzzle)]: JSON.stringify(next) });
+        }
+        // The stats score only moves to a better count: write it when missing or worse
+        // than the kept best, which also repairs a save that stopped after the hash write.
+        const score = await redis.zScore(bestKey(solve.puzzle), userId);
+        if (score === undefined || score > best.parts) {
+          await redis.zAdd(bestKey(solve.puzzle), { member: userId, score: best.parts });
+        }
+        return {
+          improved,
+          best,
+          streak: 0, // TODO(M2): streak arithmetic
+          streakChanged: false,
+          firstOnDay: solve.onDay && record === null,
         };
-        await redis.hSet(puzzlesKey(userId), { [String(solve.puzzle)]: JSON.stringify(next) });
-        await redis.zAdd(bestKey(solve.puzzle), { member: userId, score: best.parts });
-      }
-      return {
-        improved,
-        best,
-        streak: 0, // TODO(M2): streak arithmetic
-        streakChanged: false,
-        firstOnDay: solve.onDay && record === null,
-      };
+      });
     },
 
     async recordReveal() {
