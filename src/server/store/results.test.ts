@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Placement } from '../../shared/engine';
 import { createMemoryRedis } from './memory-redis';
 import { nextBest } from './progress';
-import { createResultStore, SaveBusyError, type VerifiedSolve } from './results';
+import { createResultStore, RevealedError, SaveBusyError, type VerifiedSolve } from './results';
 
 const A: Placement = { row: 1, col: 1, part: 'bend', orientation: 0 };
 const B: Placement = { row: 2, col: 2, part: 'splitter', orientation: 1 };
@@ -56,6 +56,7 @@ describe('results store: player view', () => {
       streak: 0,
       tutorialDone: false,
       flair: 'unset',
+      prevFlair: null,
     });
   });
 
@@ -284,7 +285,7 @@ describe('results store: save lock (ADR-0012)', () => {
       get(target, prop, receiver) {
         if (prop === 'set') {
           return (key: string, value: string, options?: { nx?: boolean; expiration?: Date }) => {
-            claims.push({ key, value, ...options });
+            if (key.startsWith('lock:')) claims.push({ key, value, ...options });
             return target.set(key, value, options);
           };
         }
@@ -391,6 +392,26 @@ describe('results store: preferences', () => {
     expect(view.flair).toBe('on');
   });
 
+  it('AC-111, AC-112: stores flair choice and prevFlair and preserves or clears prevFlair on updates', async () => {
+    const { store } = setup();
+    await store.setPref('u1', { flair: 'on', prevFlair: 'Wizard' });
+    expect(await store.playerView('u1', 7, 7)).toMatchObject({ flair: 'on', prevFlair: 'Wizard' });
+
+    await store.setPref('u1', { flair: 'off' });
+    expect(await store.playerView('u1', 7, 7)).toMatchObject({ flair: 'off', prevFlair: 'Wizard' });
+
+    await store.setPref('u1', { flair: 'on', prevFlair: null });
+    expect(await store.playerView('u1', 7, 7)).toMatchObject({ flair: 'on', prevFlair: null });
+  });
+
+  it('rejects an empty user id or unknown flair value in setPref', async () => {
+    const { store } = setup();
+    await expect(store.setPref('', { tutorialDone: true })).rejects.toThrow(RangeError);
+    await expect(
+      store.setPref('u1', { flair: 'invalid' as unknown as 'unset' }),
+    ).rejects.toThrow(RangeError);
+  });
+
   it('falls back to unset for an unrecognised stored flair', async () => {
     const { store, redis } = setup();
     await redis.hSet('u:u1:prefs', { flair: 'nonsense' });
@@ -398,13 +419,106 @@ describe('results store: preferences', () => {
   });
 });
 
-describe('results store: stats (M1 stub)', () => {
-  it('counts solvers and has no at-Par percentage yet', async () => {
+describe('results store: streaks (AC-74..78)', () => {
+  it('AC-74, AC-75: consecutive on-day solves increment streak and missed days reset to 1', async () => {
+    const { store, redis } = setup();
+    const day1 = await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 1, onDay: true }));
+    expect(day1).toMatchObject({ streak: 1, streakChanged: true, firstOnDay: true });
+    expect(JSON.parse((await redis.get('u:u1:streak')) ?? 'null')).toEqual({
+      v: 1,
+      count: 1,
+      lastOnDay: 1,
+    });
+
+    const day2 = await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 2, onDay: true }));
+    expect(day2).toMatchObject({ streak: 2, streakChanged: true, firstOnDay: true });
+
+    const day4 = await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 4, onDay: true }));
+    expect(day4).toMatchObject({ streak: 1, streakChanged: true, firstOnDay: true });
+  });
+
+  it('AC-76: playerView returns 0 when lastOnDay is older than yesterday', async () => {
+    const { store } = setup();
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 4, onDay: true }));
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 5, onDay: true }));
+    expect((await store.playerView('u1', 5, 5)).streak).toBe(2);
+    expect((await store.playerView('u1', 6, 6)).streak).toBe(2);
+    expect((await store.playerView('u1', 7, 7)).streak).toBe(0);
+  });
+
+  it('AC-77, AC-54: improving, resubmitting, or solving off-day leaves streak unchanged', async () => {
+    const { store, redis } = setup();
+    await store.recordSolve('u1', solve(4, [A, B, C, A], { puzzle: 5, onDay: true }));
+    const improved = await store.recordSolve('u1', solve(2, [A, B], { puzzle: 5, onDay: true }));
+    expect(improved).toMatchObject({
+      improved: true,
+      streak: 1,
+      streakChanged: false,
+      firstOnDay: false,
+    });
+
+    const archive = await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 2, onDay: false }));
+    expect(archive).toMatchObject({
+      improved: true,
+      streak: 1,
+      streakChanged: false,
+      firstOnDay: false,
+    });
+    expect(JSON.parse((await redis.get('u:u1:streak')) ?? 'null')).toEqual({
+      v: 1,
+      count: 1,
+      lastOnDay: 5,
+    });
+  });
+
+  it('rejects a stored streak with an unknown version', async () => {
+    const { store, redis } = setup();
+    await redis.set('u:u1:streak', JSON.stringify({ v: 2, count: 1, lastOnDay: 7 }));
+    await expect(store.playerView('u1', 7, 7)).rejects.toThrow(/u:u1:streak/);
+  });
+});
+
+describe('results store: stats (AC-66, AC-87, AC-88, AC-90)', () => {
+  it('AC-87: returns solvers and null percentage when fewer than 5 players have solved', async () => {
     const { store } = setup();
     expect(await store.stats(7, 3)).toEqual({ solvers: 0, atParPercent: null });
     await store.recordSolve('u1', solve(3, [A, B, C]));
     await store.recordSolve('u2', solve(2, [A, B]));
-    expect(await store.stats(7, 3)).toEqual({ solvers: 2, atParPercent: null });
+    await store.recordSolve('u3', solve(4, [A, B, C, A]));
+    await store.recordSolve('u4', solve(5, [A, A, A, A, A]));
+    expect(await store.stats(7, 3)).toEqual({ solvers: 4, atParPercent: null });
+  });
+
+  it('AC-87, AC-88: computes rounded at-or-under-Par percentage at 5+ solvers and updates when improved', async () => {
+    const { store } = setup();
+    await store.recordSolve('u1', solve(2, [A, B]));
+    await store.recordSolve('u2', solve(3, [A, B, C]));
+    await store.recordSolve('u3', solve(4, [A, B, C, A]));
+    await store.recordSolve('u4', solve(4, [A, B, C, A]));
+    await store.recordSolve('u5', solve(5, [A, A, A, A, A]));
+    expect(await store.stats(7, 3)).toEqual({ solvers: 5, atParPercent: 40 });
+
+    await store.recordSolve('u6', solve(4, [A, B, C, A]));
+    expect(await store.stats(7, 3)).toEqual({ solvers: 6, atParPercent: 33 });
+
+    // Improving u3 from 4 to 3 (Par) increases percentage from 2/6 (33%) to 3/6 (50%) with same N.
+    await store.recordSolve('u3', solve(3, [A, B, C]));
+    expect(await store.stats(7, 3)).toEqual({ solvers: 6, atParPercent: 50 });
+  });
+
+  it('AC-66, AC-90: revealed puzzles are never added to stats', async () => {
+    const { store } = setup();
+    for (const u of ['u1', 'u2', 'u3', 'u4', 'u5']) {
+      await store.recordSolve(u, solve(3, [A, B, C]));
+    }
+    await store.recordReveal('u6', 7, true);
+    expect(await store.stats(7, 3)).toEqual({ solvers: 5, atParPercent: 100 });
+  });
+
+  it('rejects non-positive puzzle or par in stats', async () => {
+    const { store } = setup();
+    await expect(store.stats(0, 3)).rejects.toThrow(RangeError);
+    await expect(store.stats(7, 0)).rejects.toThrow(RangeError);
   });
 });
 
@@ -452,14 +566,229 @@ describe('results store: post bindings (ADR-0010, AC-68)', () => {
   });
 });
 
-describe('results store: deferred operations have safe defaults', () => {
-  it('recordReveal, markShared and deleteUser resolve without changing a stored solve', async () => {
-    const { store } = setup();
-    await store.recordSolve('u1', solve(3, [A, B, C]));
+describe('results store: reveal, share and user deletion', () => {
+  it('AC-78, AC-90: recordReveal stores state revealed, resets streak on-day, and never adds to stats', async () => {
+    const { store, redis } = setup();
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 6, onDay: true }));
+    expect((await store.playerView('u1', 6, 6)).streak).toBe(1);
+
     await store.recordReveal('u1', 7, true);
+    const view = await store.playerView('u1', 7, 7);
+    expect(view.state).toBe('revealed');
+    expect(view.best).toBeNull();
+    expect(view.streak).toBe(0);
+    expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
+    expect(JSON.parse((await redis.get('u:u1:streak')) ?? 'null')).toEqual({
+      v: 1,
+      count: 0,
+      lastOnDay: 7,
+    });
+  });
+
+  it('AC-78: off-day reveal stores revealed state without changing streak', async () => {
+    const { store } = setup();
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 6, onDay: true }));
+    await store.recordReveal('u1', 2, false);
+    expect((await store.playerView('u1', 2, 6)).state).toBe('revealed');
+    expect((await store.playerView('u1', 6, 6)).streak).toBe(1);
+  });
+
+  it('AC-90: a revealed puzzle cannot become solved and never enters stats', async () => {
+    const { store, redis } = setup();
+    await store.recordReveal('u1', 7, true);
+    await expect(store.recordSolve('u1', solve(3, [A, B, C]))).rejects.toBeInstanceOf(RevealedError);
+    expect((await store.playerView('u1', 7, 7)).state).toBe('revealed');
+    expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
+  });
+
+  it('recordReveal never overrides an already solved puzzle or resets its streak', async () => {
+    const { store, redis } = setup();
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 7, onDay: true }));
+    await store.recordReveal('u1', 7, true);
+    const view = await store.playerView('u1', 7, 7);
+    expect(view.state).toBe('solved');
+    expect(view.best).toEqual({ parts: 3, placements: [A, B, C] });
+    expect(view.streak).toBe(1);
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
+  });
+
+  it('ADR-0012: recordReveal and markShared use the save lock lock:{userId}:{n}', async () => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => Promise.resolve() });
+    await redis.set('lock:u1:7', 'other', { expiration: new Date(Date.now() + 60_000) });
+    await expect(store.recordReveal('u1', 7, true)).rejects.toBeInstanceOf(SaveBusyError);
+    await expect(store.markShared('u1', 7, 3)).rejects.toBeInstanceOf(SaveBusyError);
+  });
+
+  it('markShared stores sharedParts without overwriting a better concurrent solve', async () => {
+    const redis = createMemoryRedis();
+    let releaseGet: (() => void) | undefined;
+    let blockNextHGet = false;
+    const gated = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'hGet') {
+          return async (key: string, field: string) => {
+            const result = await target.hGet(key, field);
+            if (blockNextHGet) {
+              blockNextHGet = false;
+              await new Promise<void>((resolve) => {
+                releaseGet = resolve;
+              });
+            }
+            return result;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    const store = createResultStore(gated, { sleep: () => new Promise((resolve) => setTimeout(resolve, 1)) });
+
+    await store.recordSolve('u1', solve(4, [A, B, C, A]));
+    blockNextHGet = true;
+    const shareOp = store.markShared('u1', 7, 4);
+    while (!releaseGet) await new Promise((resolve) => setTimeout(resolve, 0));
+    const improveOp = store.recordSolve('u1', solve(2, [A, B]));
+    releaseGet();
+    await Promise.all([shareOp, improveOp]);
+
+    const view = await store.playerView('u1', 7, 7);
+    expect(view.best).toEqual({ parts: 2, placements: [A, B] });
+    expect(view.sharedParts).toBe(4);
+  });
+
+  it('markShared is a no-op when the puzzle is unsolved or revealed', async () => {
+    const { store } = setup();
     await store.markShared('u1', 7, 3);
+    expect((await store.playerView('u1', 7, 7)).sharedParts).toBeNull();
+    await store.recordReveal('u1', 7, false);
+    await store.markShared('u1', 7, 3);
+    expect((await store.playerView('u1', 7, 7)).sharedParts).toBeNull();
+  });
+
+  it('rejects invalid inputs for recordReveal, markShared and deleteUser', async () => {
+    const { store } = setup();
+    await expect(store.recordReveal('', 7, true)).rejects.toThrow(RangeError);
+    await expect(store.recordReveal('u1', 0, true)).rejects.toThrow(RangeError);
+    await expect(store.markShared('', 7, 3)).rejects.toThrow(RangeError);
+    await expect(store.markShared('u1', 7, 0)).rejects.toThrow(RangeError);
+    await expect(store.deleteUser('')).rejects.toThrow(RangeError);
+  });
+
+  it('deleteUser removes the user from every p:{n}:best and deletes the three u: keys', async () => {
+    const { store, redis } = setup();
+    await store.setPref('u1', { tutorialDone: true });
+    await store.setPref('u1', { flair: 'on', prevFlair: 'Wizard' });
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 6, onDay: true }));
+    await store.recordSolve('u1', solve(2, [A, B], { puzzle: 7, onDay: true }));
+    await store.recordReveal('u1', 8, false);
+    await store.recordSolve('u2', solve(3, [A, B, C], { puzzle: 7, onDay: true }));
+
     await store.deleteUser('u1');
+
+    expect(await redis.hGetAll('u:u1:puzzles')).toEqual({});
+    expect(await redis.get('u:u1:streak')).toBeUndefined();
+    expect(await redis.hGetAll('u:u1:prefs')).toEqual({});
+    expect(await redis.zScore('p:6:best', 'u1')).toBeUndefined();
+    expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
+    expect(await redis.zScore('p:7:best', 'u2')).toBe(3);
+    expect(await store.playerView('u1', 7, 7)).toEqual({
+      state: 'new',
+      best: null,
+      revealedSolution: null,
+      sharedParts: null,
+      streak: 0,
+      tutorialDone: false,
+      flair: 'unset',
+      prevFlair: null,
+    });
+  });
+
+  it('ADR-0012: deleteUser racing a concurrent save never resurrects deleted user data', async () => {
+    const redis = createMemoryRedis();
+    let releasePause: (() => void) | undefined;
+    let pauseNextHGet = false;
+    const paused = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'hGet') {
+          return async (key: string, field: string) => {
+            const value = await target.hGet(key, field);
+            if (pauseNextHGet) {
+              pauseNextHGet = false;
+              await new Promise<void>((resolve) => {
+                releasePause = resolve;
+              });
+            }
+            return value;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    const store = createResultStore(paused, { sleep: () => new Promise((resolve) => setTimeout(resolve, 1)) });
+
+    pauseNextHGet = true;
+    const savePromise = store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 7, onDay: true }));
+    while (!releasePause) await new Promise((resolve) => setTimeout(resolve, 0));
+    const deletePromise = store.deleteUser('u1');
+    releasePause();
+    await Promise.all([savePromise, deletePromise]);
+
+    expect(await redis.hGetAll('u:u1:puzzles')).toEqual({});
+    expect(await redis.get('u:u1:streak')).toBeUndefined();
+    expect(await redis.hGetAll('u:u1:prefs')).toEqual({});
+    expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
+  });
+
+  it('ADR-0012: deleteUser across stores waits for a held puzzle save lock before deleting', async () => {
+    const redis = createMemoryRedis();
+    const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+    const storeA = createResultStore(redis, { sleep });
+    const storeB = createResultStore(redis, { sleep });
+
+    await storeA.recordSolve('u1', solve(4, [A, B, C, A], { puzzle: 7, onDay: true }));
+
+    let releaseA: (() => void) | undefined;
+    let pauseNextZScore = false;
+    const gatedA = new Proxy(redis, {
+      get(target, prop, receiver) {
+        if (prop === 'zScore') {
+          return async (key: string, member: string) => {
+            const score = await target.zScore(key, member);
+            if (pauseNextZScore) {
+              pauseNextZScore = false;
+              await new Promise<void>((resolve) => {
+                releaseA = resolve;
+              });
+            }
+            return score;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    const slowStoreA = createResultStore(gatedA, { sleep });
+
+    pauseNextZScore = true;
+    const saveA = slowStoreA.recordSolve('u1', solve(2, [A, B], { puzzle: 7, onDay: true }));
+    while (!releaseA) await new Promise((resolve) => setTimeout(resolve, 0));
+    const deleteB = storeB.deleteUser('u1');
+    releaseA();
+    await Promise.all([saveA, deleteB]);
+
+    expect(await redis.hGetAll('u:u1:puzzles')).toEqual({});
+    expect(await redis.get('u:u1:streak')).toBeUndefined();
+    expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
+  });
+
+  it('ADR-0012: deleteUser leaves user data untouched if a puzzle lock stays busy', async () => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => Promise.resolve() });
+    await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 7, onDay: true }));
+    await redis.set('lock:u1:7', 'other', { expiration: new Date(Date.now() + 60_000) });
+
+    await expect(store.deleteUser('u1')).rejects.toBeInstanceOf(SaveBusyError);
     expect((await store.playerView('u1', 7, 7)).state).toBe('solved');
+    expect(await redis.zScore('p:7:best', 'u1')).toBe(3);
   });
 });
 

@@ -119,6 +119,7 @@ async function solve(app: Hono, placements: Placement[], puzzle = 1): Promise<Re
 /** Every key a player's writes may touch: user results and prefs, per-puzzle bests, post bindings, and save locks. */
 const STORAGE_KEYS = [
   /^u:[^:]+:puzzles$/,
+  /^u:[^:]+:streak$/,
   /^u:[^:]+:prefs$/,
   /^p:\d+:best$/,
   /^post:[^:]+$/,
