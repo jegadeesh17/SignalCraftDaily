@@ -23,10 +23,10 @@ import { judge, PART_KINDS, rankFor } from '../../../shared/engine';
 import type { PartKind, Placement, PlayablePuzzle } from '../../../shared/engine';
 import { getPuzzle, puzzleCount, toPublic } from '../../../shared/puzzles/library';
 import type { LibraryPuzzle } from '../../../shared/puzzles/library';
+import { buildShareText } from '../../../shared/share';
 import type { ApiFailure, GameApi } from '../gameApi';
 import { parseMockConfig } from './config';
 import type { MockConfig } from './config';
-import { buildShareText } from './shareText';
 
 const USERNAME = 'signal_tinkerer';
 const EXISTING_FLAIR = 'Cable wrangler';
