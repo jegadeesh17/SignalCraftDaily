@@ -4,6 +4,7 @@ import type {
   ErrorResponse,
   GameResponse,
   RevealResponse,
+  ShareResponse,
   SolveResponse,
   SplashResponse,
 } from '../../shared/api';
@@ -24,22 +25,24 @@ const POST = 't3_post1';
 const puzzle = getPuzzle(1);
 if (!puzzle) throw new Error('puzzle 1 missing from the library');
 const PAR_SOLUTION: Placement[] = [...puzzle.solution];
+const ABOVE_PAR: Placement[] = [...PAR_SOLUTION, { row: 0, col: 5, part: 'bend', orientation: 0 }];
 
 const LOGGED_IN: RequestCtx = { userId: 'u1', username: 'ada', postId: POST, subredditName: 'sub' };
 const LOGGED_OUT: RequestCtx = { postId: POST, subredditName: 'sub' };
 
 async function setup(ctx: RequestCtx = LOGGED_IN) {
   const store = createResultStore(createMemoryRedis());
+  const reddit = createFakeReddit();
   const service = createGameService({
     store,
-    reddit: createFakeReddit(),
+    reddit,
     clock: () => NOW,
     launch: LAUNCH,
   });
   await store.bindPost(POST, 1);
   let current = ctx;
   const app = createApp({ service, readCtx: () => current });
-  return { app, store, setCtx: (next: RequestCtx) => (current = next) };
+  return { app, store, reddit, setCtx: (next: RequestCtx) => (current = next) };
 }
 
 function postJson(app: Hono, path: string, body: unknown) {
@@ -211,6 +214,112 @@ describe('POST /api/reveal', () => {
   });
 });
 
+describe('POST /api/share', () => {
+  it('AC-82, AC-83: ignores any client text, posts server-built text, and returns 200 ShareResponse', async () => {
+    const { app, reddit } = await setup();
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+
+    const res = await postJson(app, '/api/share', { puzzle: 1, text: 'spoofed client text' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ShareResponse;
+    expect(body.status).toBe('posted');
+    expect(body.commentId).toMatch(/^t1_/);
+    expect(body.text).toContain('SignalCraft #1 · Par');
+    expect(body.text).not.toContain('spoofed');
+    expect(reddit.callsTo('commentAsPlayer')).toEqual([
+      { method: 'commentAsPlayer', args: [POST, body.text] },
+    ]);
+  });
+
+  it('AC-84: returns 502 comment-failed with text when posting the comment fails', async () => {
+    const { app, reddit } = await setup();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    reddit.failWith('commentAsPlayer', new Error('declined'));
+
+    const res = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as ErrorResponse;
+    expect(body.error).toBe('comment-failed');
+    expect(body.text).toContain('SignalCraft #1 · Par');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('AC-85: returns 409 already-shared on repeat share of the same best, and allows sharing again after improving', async () => {
+    const { app } = await setup();
+    await postJson(app, '/api/solve', { puzzle: 1, placements: ABOVE_PAR });
+    const first = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(first.status).toBe(200);
+    expect(((await first.json()) as ShareResponse).text).toContain(`${puzzle.par + 1} parts`);
+
+    const dup = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(dup.status).toBe(409);
+    expect(((await dup.json()) as ErrorResponse).error).toBe('already-shared');
+
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    const improved = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(improved.status).toBe(200);
+    expect(((await improved.json()) as ShareResponse).text).toContain(`${puzzle.par} parts`);
+  });
+
+  it('AC-86: returns 409 not-solved for unsolved or revealed puzzles', async () => {
+    const { app } = await setup();
+    const unsolved = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(unsolved.status).toBe(409);
+    expect(((await unsolved.json()) as ErrorResponse).error).toBe('not-solved');
+
+    await postJson(app, '/api/reveal', { puzzle: 1 });
+    const revealed = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(revealed.status).toBe(409);
+    expect(((await revealed.json()) as ErrorResponse).error).toBe('not-solved');
+  });
+
+  it('returns 401 logged-out without a user', async () => {
+    const { app } = await setup(LOGGED_OUT);
+    const res = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as ErrorResponse).error).toBe('logged-out');
+  });
+
+  it('returns 400 wrong-puzzle when puzzle does not match the post', async () => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/share', { puzzle: 2 });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('wrong-puzzle');
+  });
+
+  it('returns 404 unbound-post for an unbound post', async () => {
+    const { app, setCtx } = await setup();
+    setCtx({ ...LOGGED_IN, postId: 't3_other' });
+    const res = await postJson(app, '/api/share', { puzzle: 1 });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as ErrorResponse).error).toBe('unbound-post');
+  });
+
+  it.each([
+    ['a missing puzzle field', {}],
+    ['zero', { puzzle: 0 }],
+    ['a negative integer', { puzzle: -1 }],
+    ['a non-integer puzzle', { puzzle: 1.5 }],
+    ['a string puzzle', { puzzle: '1' }],
+    ['a null body', null],
+    ['an array body', []],
+  ])('returns 400 bad-request for %s', async (_name, body) => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/share', body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+
+  it('returns 400 bad-request for a body that is not JSON', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/share', { method: 'POST', body: 'not json' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+});
+
 describe('GET /api/game and /api/splash', () => {
   it('AC-18: the game body carries no solution data', async () => {
     const { app } = await setup();
@@ -280,6 +389,7 @@ describe('error mapping', () => {
       solve: boom,
       tutorialDone: boom,
       reveal: boom,
+      share: boom,
     };
     return createApp({ service, readCtx: () => LOGGED_IN });
   }

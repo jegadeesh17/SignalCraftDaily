@@ -35,6 +35,11 @@
   "forms": {
     "createPost": "/internal/form/create-post"
   },
+  "permissions": {
+    "reddit": {
+      "asUser": ["SUBMIT_COMMENT"]
+    }
+  },
   "dev": {
     "subreddit": "sigspike_jd_dev"
   }

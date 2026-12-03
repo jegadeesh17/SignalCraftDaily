@@ -3,6 +3,7 @@ import type {
   GameResponse,
   PuzzleRef,
   RevealResponse,
+  ShareResponse,
   SolveRequest,
   SolveResponse,
   SplashResponse,
@@ -11,6 +12,7 @@ import { nextPuzzleAt, puzzleNumberOn, utcDateOf } from '../../shared/calendar';
 import { judge, rankFor } from '../../shared/engine';
 import { getPuzzle, toPublic } from '../../shared/puzzles/library';
 import type { LibraryPuzzle } from '../../shared/puzzles/library';
+import { buildShareText } from '../../shared/share';
 import type { RequestCtx } from '../platform/context';
 import type { RedditActions } from '../platform/reddit';
 import {
@@ -30,6 +32,8 @@ export interface GameService {
   tutorialDone(ctx: RequestCtx): Promise<void>;
   /** Throws `ApiError`. */
   reveal(ctx: RequestCtx, req: PuzzleRef): Promise<RevealResponse>;
+  /** Throws `ApiError`. */
+  share(ctx: RequestCtx, req: PuzzleRef): Promise<ShareResponse>;
 }
 
 export interface GameServiceDeps {
@@ -41,7 +45,7 @@ export interface GameServiceDeps {
 }
 
 export function createGameService(deps: GameServiceDeps): GameService {
-  const { store, clock, launch } = deps;
+  const { store, reddit, clock, launch } = deps;
 
   /** The puzzle the request's post is bound to; unbound posts and unpublished puzzles are 404. */
   async function boundPuzzle(ctx: RequestCtx): Promise<LibraryPuzzle> {
@@ -195,6 +199,45 @@ export function createGameService(deps: GameServiceDeps): GameService {
         solution: [...puzzle.solution],
         streak: onDay ? 0 : before.streak,
       };
+    },
+
+    async share(ctx, req) {
+      const userId = activeUserId(ctx);
+      if (userId === null) throw new ApiError('logged-out', 401);
+      const postId = ctx.postId;
+      if (postId === undefined) throw new ApiError('unbound-post', 404);
+      const puzzle = await boundPuzzle(ctx);
+      if (req.puzzle !== puzzle.number) throw new ApiError('wrong-puzzle', 400);
+
+      const view = await store.playerView(userId, puzzle.number, todayNumber());
+      if (view.state !== 'solved' || view.best === null) throw new ApiError('not-solved', 409);
+      if (view.sharedParts === view.best.parts) throw new ApiError('already-shared', 409);
+
+      const text = buildShareText({
+        puzzle: puzzle.number,
+        rank: rankFor(view.best.parts, puzzle.par),
+        parts: view.best.parts,
+        par: puzzle.par,
+        streak: view.streak,
+        placements: view.best.placements,
+      });
+
+      let commentId: string;
+      try {
+        ({ commentId } = await reddit.commentAsPlayer(postId, text));
+      } catch (error) {
+        console.error('commentAsPlayer failed', error);
+        throw new ApiError('comment-failed', 502, { text });
+      }
+
+      try {
+        await store.markShared(userId, puzzle.number, view.best.parts);
+      } catch (error) {
+        if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
+        throw error;
+      }
+
+      return { status: 'posted', commentId, text };
     },
   };
 }

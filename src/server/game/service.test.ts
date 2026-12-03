@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { GameResponse, RevealResponse, SolveResponse, SplashResponse } from '../../shared/api';
+import type { GameResponse, RevealResponse, ShareResponse, SolveResponse, SplashResponse } from '../../shared/api';
 import type { Placement } from '../../shared/engine';
 import { getPuzzle } from '../../shared/puzzles/library';
+import { buildShareText } from '../../shared/share';
 import { createFakeReddit } from '../platform/fake-reddit';
 import type { RequestCtx } from '../platform/context';
 import { createMemoryRedis } from '../store/memory-redis';
@@ -575,5 +576,111 @@ describe('tutorialDone', () => {
     const { service } = await setup();
     const error = await rejection(service.tutorialDone(ctx({ userId: undefined })));
     expect([error.code, error.status]).toEqual(['logged-out', 401]);
+  });
+});
+
+describe('share', () => {
+  it('AC-82, AC-83: posts one comment on the bound post with server-built text, stores sharedParts, and returns posted', async () => {
+    const { service, reddit, store } = await setup();
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+
+    const res: ShareResponse = await service.share(ctx(), { puzzle: 1 });
+    const expectedText = buildShareText({
+      puzzle: 1,
+      rank: 'par',
+      parts: puzzle.par,
+      par: puzzle.par,
+      streak: 1,
+      placements: PAR_SOLUTION,
+    });
+    expect(res.status).toBe('posted');
+    expect(res.commentId).toMatch(/^t1_/);
+    expect(res.text).toBe(expectedText);
+    expect(reddit.callsTo('commentAsPlayer')).toEqual([
+      { method: 'commentAsPlayer', args: [POST, expectedText] },
+    ]);
+    expect((await store.playerView('u1', 1, 1)).sharedParts).toBe(puzzle.par);
+    expect((await service.game(ctx())).player?.sharedParts).toBe(puzzle.par);
+  });
+
+  it('AC-84: a failing comment throws 502 comment-failed with the copy-box text and does not mark shared', async () => {
+    const { service, reddit, store } = await setup();
+    const consoleError = console.error;
+    console.error = () => undefined;
+    try {
+      await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+      reddit.failWith('commentAsPlayer', new Error('permission declined'));
+
+      const error = await rejection(service.share(ctx(), { puzzle: 1 }));
+      const expectedText = buildShareText({
+        puzzle: 1,
+        rank: 'par',
+        parts: puzzle.par,
+        par: puzzle.par,
+        streak: 1,
+        placements: PAR_SOLUTION,
+      });
+      expect([error.code, error.status]).toEqual(['comment-failed', 502]);
+      expect(error.text).toBe(expectedText);
+      expect((await store.playerView('u1', 1, 1)).sharedParts).toBeNull();
+    } finally {
+      console.error = consoleError;
+    }
+  });
+
+  it('AC-85: sharing the same best twice throws 409 already-shared; improving to fewer parts allows sharing again', async () => {
+    const { service, reddit } = await setup();
+    await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
+
+    const first = await service.share(ctx(), { puzzle: 1 });
+    expect(first.text).toContain(`${puzzle.par + 1} parts`);
+
+    const dup = await rejection(service.share(ctx(), { puzzle: 1 }));
+    expect([dup.code, dup.status]).toEqual(['already-shared', 409]);
+    expect(reddit.callsTo('commentAsPlayer')).toHaveLength(1);
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    const improved = await service.share(ctx(), { puzzle: 1 });
+    expect(improved.text).toContain(`${puzzle.par} parts`);
+    expect(reddit.callsTo('commentAsPlayer')).toHaveLength(2);
+  });
+
+  it('AC-86: unsolved or revealed puzzles throw 409 not-solved and post no comment', async () => {
+    const { service, reddit } = await setup();
+    const unsolved = await rejection(service.share(ctx(), { puzzle: 1 }));
+    expect([unsolved.code, unsolved.status]).toEqual(['not-solved', 409]);
+
+    await service.reveal(ctx(), { puzzle: 1 });
+    const revealed = await rejection(service.share(ctx(), { puzzle: 1 }));
+    expect([revealed.code, revealed.status]).toEqual(['not-solved', 409]);
+    expect(reddit.callsTo('commentAsPlayer')).toEqual([]);
+  });
+
+  it('401 logged-out, 404 unbound-post, and 400 wrong-puzzle reject before posting', async () => {
+    const { service, reddit } = await setup();
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+
+    const loggedOut = await rejection(service.share(ctx({ userId: undefined }), { puzzle: 1 }));
+    expect([loggedOut.code, loggedOut.status]).toEqual(['logged-out', 401]);
+
+    const unbound = await rejection(service.share(ctx({ postId: 't3_other' }), { puzzle: 1 }));
+    expect([unbound.code, unbound.status]).toEqual(['unbound-post', 404]);
+
+    const wrong = await rejection(service.share(ctx(), { puzzle: 2 }));
+    expect([wrong.code, wrong.status]).toEqual(['wrong-puzzle', 400]);
+
+    expect(reddit.callsTo('commentAsPlayer')).toEqual([]);
+  });
+
+  it('ADR-0012: when markShared cannot take the save lock, returns 503 server-error', async () => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => Promise.resolve() });
+    await store.bindPost(POST, 1);
+    const service = createGameService({ store, reddit: createFakeReddit(), clock: () => DAY_ONE, launch: LAUNCH });
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    await redis.set('lock:u1:1', 'another-save', { expiration: new Date(DAY_ONE.getTime() + 3_600_000) });
+
+    const error = await rejection(service.share(ctx(), { puzzle: 1 }));
+    expect([error.code, error.status]).toEqual(['server-error', 503]);
   });
 });

@@ -4,6 +4,7 @@ import type {
   ErrorCode,
   GameResponse,
   PuzzleRef,
+  ShareResponse,
   SolveRequest,
   SolveResponse,
   SplashResponse,
@@ -37,7 +38,8 @@ interface LiveApi {
   solve(req: SolveRequest): Promise<SolveResponse>;
   tutorialDone(): Promise<void>;
   reveal(req: PuzzleRef): Promise<unknown>;
-  share(req: PuzzleRef): Promise<unknown>;
+  share(req: PuzzleRef): Promise<ShareResponse>;
+  setFlair(req: { on: boolean }): Promise<unknown>;
 }
 
 async function loadLiveAdapter(): Promise<LiveApi> {
@@ -71,7 +73,8 @@ async function harness(
 ) {
   const store = createResultStore(redis, { now: () => NOW, ...storeOptions });
   await store.bindPost(POST, 1);
-  const service = createGameService({ store, reddit: createFakeReddit(), clock: () => NOW, launch: LAUNCH });
+  const reddit = createFakeReddit();
+  const service = createGameService({ store, reddit, clock: () => NOW, launch: LAUNCH });
   let current = start;
   const app: Hono = createApp({ service, readCtx: () => current });
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
@@ -79,6 +82,7 @@ async function harness(
   );
   return {
     api: await loadLiveAdapter(),
+    reddit,
     viewAs: (next: RequestCtx) => {
       current = next;
     },
@@ -203,10 +207,46 @@ describe('tutorial flag through the live adapter (AC-27)', () => {
   });
 });
 
+describe('share through the live adapter (AC-82, AC-83, AC-84, AC-85, AC-86)', () => {
+  it('posts a server-built share comment and rejects a repeat share for the same best', async () => {
+    const { api, reddit } = await harness();
+    expect(await failureOf(api.share({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'not-solved' });
+
+    await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    const shared = await api.share({ puzzle: 1 });
+    expect(shared.status).toBe('posted');
+    expect(shared.commentId).toMatch(/^t1_/);
+    expect(shared.text).toContain('SignalCraft #1 · Par');
+    expect(reddit.callsTo('commentAsPlayer')).toEqual([
+      { method: 'commentAsPlayer', args: [POST, shared.text] },
+    ]);
+
+    expect(await failureOf(api.share({ puzzle: 1 }))).toEqual({
+      kind: 'rejected',
+      code: 'already-shared',
+    });
+  });
+
+  it('a 502 comment-failed response rejects with kind rejected and keeps the copy-box text', async () => {
+    const { api, reddit } = await harness();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    reddit.failWith('commentAsPlayer', new Error('declined'));
+
+    const failure = await failureOf(api.share({ puzzle: 1 }));
+    expect(failure.kind).toBe('rejected');
+    expect(failure).toMatchObject({ kind: 'rejected', code: 'comment-failed' });
+    if (failure.kind === 'rejected') {
+      expect(failure.text).toContain('SignalCraft #1 · Par');
+    }
+    expect(logged).toHaveBeenCalled();
+  });
+});
+
 describe('failures the app does not answer as a contract error', () => {
   it('a route that is not built yet rejects as rejected, not unavailable', async () => {
     const { api } = await harness();
-    expect(await failureOf(api.share({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'bad-request' });
+    expect(await failureOf(api.setFlair({ on: true }))).toEqual({ kind: 'rejected', code: 'bad-request' });
   });
 
   it('a server error rejects as unavailable, so a save is retried (AC-52)', async () => {

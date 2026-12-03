@@ -22,6 +22,7 @@ function handleError(error: Error, c: Context) {
   if (error instanceof ApiError) {
     const body = errorBody(error.code, error.message);
     if (error.issues !== undefined) body.issues = error.issues;
+    if (error.text !== undefined) body.text = error.text;
     return c.json(body, error.status as ContentfulStatusCode);
   }
   console.error('unhandled error in /api', error);
@@ -52,6 +53,12 @@ export function createApiRoutes(deps: ApiDeps): Hono {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (!isPuzzleRef(body)) throw new ApiError('bad-request', 400);
     return c.json(await service.reveal(readCtx(), body));
+  });
+
+  api.post('/share', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    if (!isPuzzleRef(body)) throw new ApiError('bad-request', 400);
+    return c.json(await service.share(readCtx(), body));
   });
 
   api.onError(handleError);

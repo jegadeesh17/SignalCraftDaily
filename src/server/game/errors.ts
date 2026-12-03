@@ -23,12 +23,22 @@ export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly issues?: PlacementIssue[];
+  readonly text?: string;
 
-  constructor(code: ErrorCode, status: number, issues?: PlacementIssue[]) {
+  constructor(
+    code: ErrorCode,
+    status: number,
+    detail?: PlacementIssue[] | { issues?: PlacementIssue[]; text?: string },
+  ) {
     super(MESSAGES[code]);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
-    if (issues !== undefined) this.issues = issues;
+    if (Array.isArray(detail)) {
+      this.issues = detail;
+    } else if (detail !== undefined) {
+      if (detail.issues !== undefined) this.issues = detail.issues;
+      if (detail.text !== undefined) this.text = detail.text;
+    }
   }
 }
