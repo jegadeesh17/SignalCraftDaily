@@ -42,14 +42,17 @@ export function createRedditActions(): RedditActions {
       requireText(username, 'username');
       const user = await reddit.getUserByUsername(username);
       const flair = await user?.getUserFlairBySubreddit(context.subredditName);
-      return flair?.flairText ?? null;
+      const text = flair?.flairText;
+      return text !== undefined && text !== '' ? text : null;
     },
 
     async setFlairText(username, text) {
       requireText(username, 'username');
       const subredditName = context.subredditName;
       try {
-        // Both calls run as the app account, not as the player.
+        // Both calls run as the app account, not as the player (ADR-0008).
+        // @devvit/reddit exposes removeUserFlair(subredditName, username) for clearing;
+        // still to be verified on a live subreddit (falling back to empty text in setUserFlair if needed).
         if (text === null) await reddit.removeUserFlair(subredditName, username);
         else await reddit.setUserFlair({ subredditName, username, text });
         return 'ok';

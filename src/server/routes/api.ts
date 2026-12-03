@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { isPuzzleRef, isSolveRequest } from '../../shared/api';
+import { isFlairRequest, isPuzzleRef, isSolveRequest } from '../../shared/api';
 import type { ErrorCode, ErrorResponse } from '../../shared/api';
 import { ApiError } from '../game/errors';
 import type { GameService } from '../game/service';
@@ -59,6 +59,12 @@ export function createApiRoutes(deps: ApiDeps): Hono {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (!isPuzzleRef(body)) throw new ApiError('bad-request', 400);
     return c.json(await service.share(readCtx(), body));
+  });
+
+  api.post('/flair', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    if (!isFlairRequest(body)) throw new ApiError('bad-request', 400);
+    return c.json(await service.setFlair(readCtx(), body));
   });
 
   api.onError(handleError);

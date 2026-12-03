@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import type { GameResponse, RevealResponse, ShareResponse, SolveResponse, SplashResponse } from '../../shared/api';
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  FlairResponse,
+  GameResponse,
+  RevealResponse,
+  ShareResponse,
+  SolveResponse,
+  SplashResponse,
+} from '../../shared/api';
 import type { Placement } from '../../shared/engine';
 import { getPuzzle } from '../../shared/puzzles/library';
 import { buildShareText } from '../../shared/share';
@@ -288,7 +295,7 @@ describe('solve', () => {
       best: { parts: puzzle.par, rank: 'par', placements: PAR_SOLUTION },
       streak: 1,
       stats: { solvers: 1, atParPercent: null },
-      flairPrompt: null,
+      flairPrompt: { currentFlair: null },
     });
     const view = await store.playerView('u1', 1, 1);
     expect(view.state).toBe('solved');
@@ -682,5 +689,100 @@ describe('share', () => {
 
     const error = await rejection(service.share(ctx(), { puzzle: 1 }));
     expect([error.code, error.status]).toEqual(['server-error', 503]);
+  });
+});
+
+describe('flair', () => {
+  it('AC-80, AC-117: first on-day solve with unset pref prompts once; second solve does not; own streak text is hidden', async () => {
+    const { service, reddit } = await setup();
+    await reddit.setFlairText('ada', 'Cable wrangler');
+
+    const first = await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
+    expect(first.flairPrompt).toEqual({ currentFlair: 'Cable wrangler' });
+    expect((await service.game(ctx())).player?.flairPrompt).toEqual({ currentFlair: 'Cable wrangler' });
+
+    const second = await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    expect(second.flairPrompt).toBeNull();
+
+    // Own streak text is not reported as a replacement (AC-117).
+    await reddit.setFlairText('grace', 'SignalCraft streak 3');
+    const graceSolve = await service.solve(ctx({ userId: 'u2', username: 'grace' }), {
+      puzzle: 1,
+      placements: PAR_SOLUTION,
+    });
+    expect(graceSolve.flairPrompt).toEqual({ currentFlair: null });
+    expect((await service.game(ctx({ userId: 'u2', username: 'grace' }))).player?.flairPrompt).toEqual({
+      currentFlair: null,
+    });
+  });
+
+  it('AC-111, AC-112: setFlair toggles on/off, updates flair on streak changes, and restores prevFlair or clears', async () => {
+    const { service, store, reddit, setNow } = await setup();
+    const p2 = getPuzzle(2);
+    const p3 = getPuzzle(3);
+    if (!p2 || !p3) throw new Error('puzzles 2..3 missing from the library');
+    await store.bindPost('t3_post2', 2);
+    await store.bindPost('t3_post3', 3);
+    await reddit.setFlairText('ada', 'Cable wrangler');
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    const onRes: FlairResponse = await service.setFlair(ctx(), { on: true });
+    expect(onRes).toEqual({ flair: 'on' });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 1');
+    expect((await service.game(ctx())).player).toMatchObject({ flair: 'on', flairPrompt: null });
+
+    // Next day's on-day solve bumps streak -> resets flair.
+    setNow(new Date('2026-12-09T10:00:00Z'));
+    await service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 2');
+
+    // On-day reveal drops streak to 0 -> resets flair to 0.
+    setNow(new Date('2026-12-10T10:00:00Z'));
+    await service.reveal(ctx({ postId: 't3_post3' }), { puzzle: 3 });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 0');
+
+    // Turning off restores prevFlair.
+    expect(await service.setFlair(ctx(), { on: false })).toEqual({ flair: 'off' });
+    expect(await reddit.currentFlair('ada')).toBe('Cable wrangler');
+
+    // "Not now" from unset stores off without touching Reddit and never prompts again.
+    await reddit.setFlairText('grace', 'Original');
+    const graceCtx = ctx({ userId: 'u2', username: 'grace' });
+    expect(await service.setFlair(graceCtx, { on: false })).toEqual({ flair: 'off' });
+    expect(await reddit.currentFlair('grace')).toBe('Original');
+    expect((await service.solve(graceCtx, { puzzle: 1, placements: PAR_SOLUTION })).flairPrompt).toBeNull();
+  });
+
+  it('AC-81: flair failures store unavailable, log, and never fail solve, reveal, or setFlair', async () => {
+    const { service, store, reddit, setNow } = await setup();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const p2 = getPuzzle(2);
+      if (!p2) throw new Error('puzzle 2 missing from the library');
+      await store.bindPost('t3_post2', 2);
+
+      await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+      reddit.failWith('setFlairText', 'unavailable');
+      expect(await service.setFlair(ctx(), { on: true })).toEqual({ flair: 'unavailable' });
+      expect((await service.game(ctx())).player?.flair).toBe('unavailable');
+
+      // When setFlairText fails on a later streak change, solve still succeeds and marks unavailable.
+      reddit.failWith('setFlairText', null);
+      await service.setFlair(ctx(), { on: true });
+      reddit.failWith('setFlairText', 'unavailable');
+      setNow(new Date('2026-12-09T10:00:00Z'));
+      const day2 = await service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+      expect(day2.streak).toBe(2);
+      expect((await service.game(ctx({ postId: 't3_post2' }))).player?.flair).toBe('unavailable');
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('401 logged-out when calling setFlair without a user', async () => {
+    const { service } = await setup();
+    const error = await rejection(service.setFlair(ctx({ userId: undefined, username: undefined }), { on: true }));
+    expect([error.code, error.status]).toEqual(['logged-out', 401]);
   });
 });

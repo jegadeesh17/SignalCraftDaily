@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import type {
   ErrorResponse,
+  FlairResponse,
   GameResponse,
   RevealResponse,
   ShareResponse,
@@ -320,6 +321,63 @@ describe('POST /api/share', () => {
   });
 });
 
+describe('POST /api/flair', () => {
+  it('AC-111, AC-112: sets flair on and off and returns FlairResponse', async () => {
+    const { app, reddit } = await setup();
+    await reddit.setFlairText('ada', 'Mod');
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+
+    const onRes = await postJson(app, '/api/flair', { on: true });
+    expect(onRes.status).toBe(200);
+    expect((await onRes.json()) as FlairResponse).toEqual({ flair: 'on' });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 1');
+
+    const offRes = await postJson(app, '/api/flair', { on: false });
+    expect(offRes.status).toBe(200);
+    expect((await offRes.json()) as FlairResponse).toEqual({ flair: 'off' });
+    expect(await reddit.currentFlair('ada')).toBe('Mod');
+  });
+
+  it('AC-81: returns { flair: "unavailable" } with 200 when flair cannot be set', async () => {
+    const { app, reddit } = await setup();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    reddit.failWith('setFlairText', 'unavailable');
+
+    const res = await postJson(app, '/api/flair', { on: true });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as FlairResponse).toEqual({ flair: 'unavailable' });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('returns 401 logged-out without a user', async () => {
+    const { app } = await setup(LOGGED_OUT);
+    const res = await postJson(app, '/api/flair', { on: true });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as ErrorResponse).error).toBe('logged-out');
+  });
+
+  it.each([
+    ['an empty object', {}],
+    ['a string on value', { on: 'true' }],
+    ['a numeric on value', { on: 1 }],
+    ['a null body', null],
+    ['an array body', []],
+  ])('returns 400 bad-request for %s', async (_name, body) => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/flair', body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+
+  it('returns 400 bad-request for a body that is not JSON', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/flair', { method: 'POST', body: 'not json' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+});
+
 describe('GET /api/game and /api/splash', () => {
   it('AC-18: the game body carries no solution data', async () => {
     const { app } = await setup();
@@ -390,6 +448,7 @@ describe('error mapping', () => {
       tutorialDone: boom,
       reveal: boom,
       share: boom,
+      setFlair: boom,
     };
     return createApp({ service, readCtx: () => LOGGED_IN });
   }

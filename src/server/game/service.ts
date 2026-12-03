@@ -1,5 +1,7 @@
 import type {
   Best,
+  FlairRequest,
+  FlairResponse,
   GameResponse,
   PuzzleRef,
   RevealResponse,
@@ -23,6 +25,7 @@ import {
   type StoredBest,
 } from '../store/results';
 import { ApiError } from './errors';
+import { afterReveal, afterSolve, promptOnGame, toggleFlair } from './flair';
 
 export interface GameService {
   game(ctx: RequestCtx): Promise<GameResponse>;
@@ -34,6 +37,8 @@ export interface GameService {
   reveal(ctx: RequestCtx, req: PuzzleRef): Promise<RevealResponse>;
   /** Throws `ApiError`. */
   share(ctx: RequestCtx, req: PuzzleRef): Promise<ShareResponse>;
+  /** Throws `ApiError`. */
+  setFlair(ctx: RequestCtx, req: FlairRequest): Promise<FlairResponse>;
 }
 
 export interface GameServiceDeps {
@@ -80,8 +85,21 @@ export function createGameService(deps: GameServiceDeps): GameService {
         store.stats(puzzle.number, puzzle.par),
         userId === null ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
       ]);
+      const flairInfo =
+        view === null || userId === null
+          ? null
+          : await promptOnGame(
+              { store, reddit },
+              {
+                userId,
+                username: ctx.username,
+                isToday: puzzle.number === today,
+                state: view.state,
+                flair: view.flair,
+              },
+            );
       const player: GameResponse['player'] =
-        view === null
+        view === null || flairInfo === null
           ? null
           : {
               username: ctx.username ?? '',
@@ -90,8 +108,8 @@ export function createGameService(deps: GameServiceDeps): GameService {
               best: view.best === null ? null : withRank(view.best, puzzle.par),
               revealedSolution: view.state === 'revealed' ? [...puzzle.solution] : null,
               streak: view.streak,
-              flair: view.flair,
-              flairPrompt: null,
+              flair: flairInfo.flair,
+              flairPrompt: flairInfo.flairPrompt,
               sharedParts: view.sharedParts,
             };
       return {
@@ -156,18 +174,27 @@ export function createGameService(deps: GameServiceDeps): GameService {
         if (error instanceof RevealedError) throw new ApiError('revealed', 409);
         throw error;
       }
-      // First on-day solves always leave lastOnDay === today, so outcome.streak is already the shown streak;
-      // other solves still read playerView(..., today) in case the player missed yesterday (AC-76).
       const [stats, view] = await Promise.all([
         store.stats(puzzle.number, puzzle.par),
-        outcome.firstOnDay ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
+        store.playerView(userId, puzzle.number, today),
       ]);
+      const flairPrompt = await afterSolve(
+        { store, reddit },
+        {
+          userId,
+          username: ctx.username,
+          flair: view.flair,
+          firstOnDay: outcome.firstOnDay,
+          streakChanged: outcome.streakChanged,
+          streak: outcome.streak,
+        },
+      );
       return {
         improved: outcome.improved,
         best: withRank(outcome.best, puzzle.par),
-        streak: view === null ? outcome.streak : view.streak,
+        streak: view.streak,
         stats,
-        flairPrompt: null,
+        flairPrompt,
       };
     },
 
@@ -195,6 +222,16 @@ export function createGameService(deps: GameServiceDeps): GameService {
         if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
         throw error;
       }
+      await afterReveal(
+        { store, reddit },
+        {
+          userId,
+          username: ctx.username,
+          flair: before.flair,
+          streakChanged: onDay && before.streak > 0,
+          streak: 0,
+        },
+      );
       return {
         solution: [...puzzle.solution],
         streak: onDay ? 0 : before.streak,
@@ -238,6 +275,21 @@ export function createGameService(deps: GameServiceDeps): GameService {
       }
 
       return { status: 'posted', commentId, text };
+    },
+
+    async setFlair(ctx, req) {
+      const userId = activeUserId(ctx);
+      if (userId === null) throw new ApiError('logged-out', 401);
+      const flair = await toggleFlair(
+        { store, reddit },
+        {
+          userId,
+          username: ctx.username,
+          on: req.on,
+          today: todayNumber(),
+        },
+      );
+      return { flair };
     },
   };
 }

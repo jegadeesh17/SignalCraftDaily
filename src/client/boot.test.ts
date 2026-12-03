@@ -26,7 +26,7 @@ describe('boot', () => {
     vi.stubEnv('MODE', 'production');
     const live = await boot();
     expect(Object.keys(live.features).sort()).toEqual(Object.keys(mock.features).sort());
-    expect(live.features).toEqual({ streak: true, share: true, flair: false, reveal: true });
+    expect(live.features).toEqual({ streak: true, share: true, flair: true, reveal: true });
   });
 
   it('surfaces a bad mock URL instead of playing a default', async () => {

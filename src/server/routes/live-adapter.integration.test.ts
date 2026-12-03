@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import type {
   ErrorCode,
+  FlairResponse,
   GameResponse,
   PuzzleRef,
   ShareResponse,
@@ -39,7 +40,7 @@ interface LiveApi {
   tutorialDone(): Promise<void>;
   reveal(req: PuzzleRef): Promise<unknown>;
   share(req: PuzzleRef): Promise<ShareResponse>;
-  setFlair(req: { on: boolean }): Promise<unknown>;
+  setFlair(req: { on: boolean }): Promise<FlairResponse>;
 }
 
 async function loadLiveAdapter(): Promise<LiveApi> {
@@ -243,9 +244,44 @@ describe('share through the live adapter (AC-82, AC-83, AC-84, AC-85, AC-86)', (
   });
 });
 
+describe('flair through the live adapter (AC-80, AC-111, AC-112, AC-81, AC-117)', () => {
+  it('prompts with current flair after first on-day solve, sets streak flair on accept, and restores on off', async () => {
+    const { api, reddit } = await harness();
+    await reddit.setFlairText('ada', 'Cable wrangler');
+
+    const solved = await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    expect(solved.flairPrompt).toEqual({ currentFlair: 'Cable wrangler' });
+    expect((await api.game()).player?.flairPrompt).toEqual({ currentFlair: 'Cable wrangler' });
+
+    expect(await api.setFlair({ on: true })).toEqual({ flair: 'on' });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 1');
+    expect((await api.game()).player).toMatchObject({ flair: 'on', flairPrompt: null });
+
+    expect(await api.setFlair({ on: false })).toEqual({ flair: 'off' });
+    expect(await reddit.currentFlair('ada')).toBe('Cable wrangler');
+  });
+
+  it('suppresses own streak flair in prompt and maps subreddit flair failure to unavailable', async () => {
+    const { api, reddit } = await harness();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await reddit.setFlairText('ada', 'SignalCraft streak 4');
+
+    const solved = await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    expect(solved.flairPrompt).toEqual({ currentFlair: null });
+
+    reddit.failWith('setFlairText', 'unavailable');
+    expect(await api.setFlair({ on: true })).toEqual({ flair: 'unavailable' });
+    expect(logged).toHaveBeenCalled();
+  });
+});
+
 describe('failures the app does not answer as a contract error', () => {
   it('a route that is not built yet rejects as rejected, not unavailable', async () => {
     const { api } = await harness();
+    const prevFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) =>
+      prevFetch('/api/unbuilt', init),
+    );
     expect(await failureOf(api.setFlair({ on: true }))).toEqual({ kind: 'rejected', code: 'bad-request' });
   });
 
