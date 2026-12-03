@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import type {
   ErrorResponse,
   GameResponse,
+  RevealResponse,
   SolveResponse,
   SplashResponse,
 } from '../../shared/api';
@@ -69,6 +70,8 @@ describe('POST /api/solve', () => {
     expect(body.improved).toBe(true);
     expect(body.best.parts).toBe(puzzle.par);
     expect(body.best.rank).toBeDefined();
+    expect(body.streak).toBe(1);
+    expect(body.stats).toEqual({ solvers: 1, atParPercent: null });
     const view = await store.playerView('u1', 1, 1);
     expect(view.state).toBe('solved');
     expect(view.best?.parts).toBe(puzzle.par);
@@ -126,6 +129,83 @@ describe('POST /api/solve', () => {
   it('returns 400 bad-request for a body that is not JSON', async () => {
     const { app } = await setup();
     const res = await app.request('/api/solve', { method: 'POST', body: 'not json' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+
+  it('AC-90: returns 409 revealed when solving a puzzle that was already revealed', async () => {
+    const { app } = await setup();
+    const revealRes = await postJson(app, '/api/reveal', { puzzle: 1 });
+    expect(revealRes.status).toBe(200);
+    const solveRes = await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    expect(solveRes.status).toBe(409);
+    expect(((await solveRes.json()) as ErrorResponse).error).toBe('revealed');
+  });
+});
+
+describe('POST /api/reveal', () => {
+  it('AC-89, AC-90: returns 200 RevealResponse, sets state revealed, and game() exposes revealedSolution', async () => {
+    const { app, store } = await setup();
+    const res = await postJson(app, '/api/reveal', { puzzle: 1 });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as RevealResponse;
+    expect(body).toEqual({ solution: PAR_SOLUTION, streak: 0 });
+    expect((await store.playerView('u1', 1, 1)).state).toBe('revealed');
+
+    const gameRes = await app.request('/api/game');
+    const gameBody = (await gameRes.json()) as GameResponse;
+    expect(gameBody.player?.state).toBe('revealed');
+    expect(gameBody.player?.revealedSolution).toEqual(PAR_SOLUTION);
+  });
+
+  it('returns 401 logged-out without a user', async () => {
+    const { app } = await setup(LOGGED_OUT);
+    const res = await postJson(app, '/api/reveal', { puzzle: 1 });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as ErrorResponse).error).toBe('logged-out');
+  });
+
+  it('returns 409 already-solved when the puzzle is already solved', async () => {
+    const { app } = await setup();
+    await postJson(app, '/api/solve', { puzzle: 1, placements: PAR_SOLUTION });
+    const res = await postJson(app, '/api/reveal', { puzzle: 1 });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as ErrorResponse).error).toBe('already-solved');
+  });
+
+  it('returns 400 wrong-puzzle when puzzle does not match the post', async () => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/reveal', { puzzle: 2 });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('wrong-puzzle');
+  });
+
+  it('returns 404 unbound-post for an unbound post', async () => {
+    const { app, setCtx } = await setup();
+    setCtx({ ...LOGGED_IN, postId: 't3_other' });
+    const res = await postJson(app, '/api/reveal', { puzzle: 1 });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as ErrorResponse).error).toBe('unbound-post');
+  });
+
+  it.each([
+    ['a missing puzzle field', {}],
+    ['zero', { puzzle: 0 }],
+    ['a negative integer', { puzzle: -1 }],
+    ['a non-integer puzzle', { puzzle: 1.5 }],
+    ['a string puzzle', { puzzle: '1' }],
+    ['a null body', null],
+    ['an array body', []],
+  ])('returns 400 bad-request for %s', async (_name, body) => {
+    const { app } = await setup();
+    const res = await postJson(app, '/api/reveal', body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
+  });
+
+  it('returns 400 bad-request for a body that is not JSON', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/reveal', { method: 'POST', body: 'not json' });
     expect(res.status).toBe(400);
     expect(((await res.json()) as ErrorResponse).error).toBe('bad-request');
   });
@@ -194,7 +274,13 @@ describe('POST /api/tutorial-done', () => {
 describe('error mapping', () => {
   function failingApp(error: unknown) {
     const boom = () => Promise.reject(error);
-    const service: GameService = { game: boom, splash: boom, solve: boom, tutorialDone: boom };
+    const service: GameService = {
+      game: boom,
+      splash: boom,
+      solve: boom,
+      tutorialDone: boom,
+      reveal: boom,
+    };
     return createApp({ service, readCtx: () => LOGGED_IN });
   }
 

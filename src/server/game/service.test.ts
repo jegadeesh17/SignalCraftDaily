@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GameResponse, SolveResponse, SplashResponse } from '../../shared/api';
+import type { GameResponse, RevealResponse, SolveResponse, SplashResponse } from '../../shared/api';
 import type { Placement } from '../../shared/engine';
 import { getPuzzle } from '../../shared/puzzles/library';
 import { createFakeReddit } from '../platform/fake-reddit';
@@ -91,11 +91,11 @@ describe('game', () => {
     expect(keysAtAnyDepth(JSON.parse(JSON.stringify(res)))).not.toContain('solution');
   });
 
-  it('returns a logged-out response with player null and stats null', async () => {
+  it('returns a logged-out response with player null and read-only stats', async () => {
     const { service, store } = await setup();
     const res = await service.game(ctx({ userId: undefined, username: undefined }));
     expect(res.player).toBeNull();
-    expect(res.stats).toBeNull();
+    expect(res.stats).toEqual({ solvers: 0, atParPercent: null });
     expect(await store.playerView('u1', 1, 1)).toMatchObject({ state: 'new' });
   });
 
@@ -139,12 +139,44 @@ describe('game', () => {
     expect(error.code).toBe('unbound-post');
   });
 
-  it('AC-60: a returning solver gets state solved with the best and its rank', async () => {
+  it('AC-18, AC-60: a returning solver gets state solved with the best, rank, and no solution leak', async () => {
     const { service } = await setup();
     await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
     const res: GameResponse = await service.game(ctx());
     expect(res.player?.state).toBe('solved');
     expect(res.player?.best).toEqual({ parts: puzzle.par, rank: 'par', placements: PAR_SOLUTION });
+    expect(res.player?.revealedSolution).toBeNull();
+    expect(keysAtAnyDepth(JSON.parse(JSON.stringify(res)))).not.toContain('solution');
+  });
+
+  it('AC-62: game() for a revealer returns state revealed with revealedSolution and no best', async () => {
+    const { service } = await setup();
+    await service.reveal(ctx(), { puzzle: 1 });
+    const res: GameResponse = await service.game(ctx());
+    expect(res.player?.state).toBe('revealed');
+    expect(res.player?.revealedSolution).toEqual(PAR_SOLUTION);
+    expect(res.player?.best).toBeNull();
+  });
+
+  it('AC-48, AC-73: game() reports stats, shown streak, and isArchive on past puzzles', async () => {
+    const { service, store, setNow } = await setup();
+    const p2 = getPuzzle(2);
+    if (!p2) throw new Error('puzzle 2 missing from the library');
+    await store.bindPost('t3_post2', 2);
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    setNow(new Date('2026-12-09T10:00:00Z'));
+    await service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+
+    const archiveGame = await service.game(ctx({ postId: POST }));
+    expect(archiveGame.isArchive).toBe(true);
+    expect(archiveGame.stats).toEqual({ solvers: 1, atParPercent: null });
+    expect(archiveGame.player?.streak).toBe(2);
+
+    // Missing day 3 drops the shown streak to 0.
+    setNow(new Date('2026-12-11T10:00:00Z'));
+    const staleGame = await service.game(ctx({ postId: POST }));
+    expect(staleGame.player?.streak).toBe(0);
   });
 
   it('AC-63: a returning solver is unaffected by a logged-out view of the same post', async () => {
@@ -247,14 +279,14 @@ describe('splash', () => {
 });
 
 describe('solve', () => {
-  it('AC-50: replays on the server, counts the parts and stores the best', async () => {
+  it('AC-48, AC-50: replays on the server, counts the parts and stores the best with streak and stats', async () => {
     const { service, store } = await setup();
     const res: SolveResponse = await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
     expect(res).toEqual({
       improved: true,
       best: { parts: puzzle.par, rank: 'par', placements: PAR_SOLUTION },
-      streak: null,
-      stats: null,
+      streak: 1,
+      stats: { solvers: 1, atParPercent: null },
       flairPrompt: null,
     });
     const view = await store.playerView('u1', 1, 1);
@@ -312,13 +344,20 @@ describe('solve', () => {
     expect((await store.playerView('u1', 1, 1)).state).toBe('new');
   });
 
-  it('AC-57: a better solve replaces the best', async () => {
+  it('AC-57: a better solve replaces the best and updates stats', async () => {
     const { service } = await setup();
-    await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
-    const res = await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
-    expect(res.improved).toBe(true);
-    expect(res.best).toMatchObject({ parts: puzzle.par, rank: 'par' });
+    for (const userId of ['u2', 'u3', 'u4', 'u5']) {
+      await service.solve(ctx({ userId }), { puzzle: 1, placements: ABOVE_PAR });
+    }
+    const first = await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
+    expect(first.stats).toEqual({ solvers: 5, atParPercent: 0 });
+
+    const improved = await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    expect(improved.improved).toBe(true);
+    expect(improved.best).toMatchObject({ parts: puzzle.par, rank: 'par' });
+    expect(improved.stats).toEqual({ solvers: 5, atParPercent: 20 });
     expect((await service.game(ctx())).player?.best?.parts).toBe(puzzle.par);
+    expect((await service.game(ctx())).stats).toEqual({ solvers: 5, atParPercent: 20 });
   });
 
   it('AC-58, AC-59: a worse or equal solve keeps the best', async () => {
@@ -372,7 +411,7 @@ describe('solve', () => {
     expect([error.code, error.status]).toEqual(['unbound-post', 404]);
   });
 
-  it('AC-79: decides on-day from the clock at receipt and reports it to the store', async () => {
+  it('AC-79: decides on-day from the clock at receipt straddling 00:00 UTC', async () => {
     const store = createResultStore(createMemoryRedis());
     const onDay: boolean[] = [];
     const recordSolve = store.recordSolve.bind(store);
@@ -381,17 +420,147 @@ describe('solve', () => {
       return recordSolve(userId, solve);
     };
     await store.bindPost(POST, 1);
-    let now = DAY_ONE;
+    let now = new Date('2026-12-08T23:59:59.999Z');
     const service = createGameService({
       store,
       reddit: createFakeReddit(),
       clock: () => now,
       launch: LAUNCH,
     });
-    await service.solve(ctx({ userId: 'a' }), { puzzle: 1, placements: PAR_SOLUTION });
-    now = DAY_THREE;
-    await service.solve(ctx({ userId: 'b' }), { puzzle: 1, placements: PAR_SOLUTION });
+    const beforeMidnight = await service.solve(ctx({ userId: 'a' }), { puzzle: 1, placements: PAR_SOLUTION });
+    now = new Date('2026-12-09T00:00:00.000Z');
+    const atMidnight = await service.solve(ctx({ userId: 'b' }), { puzzle: 1, placements: PAR_SOLUTION });
     expect(onDay).toEqual([true, false]);
+    expect(beforeMidnight.streak).toBe(1);
+    expect(atMidnight.streak).toBe(0);
+  });
+
+  it('AC-74, AC-75, AC-77: streaks start at 1, increment on consecutive on-day solves, and ignore off-day or improve solves', async () => {
+    const { service, store, setNow } = await setup();
+    const p2 = getPuzzle(2);
+    const p3 = getPuzzle(3);
+    const p4 = getPuzzle(4);
+    if (!p2 || !p3 || !p4) throw new Error('puzzles 2..4 missing from the library');
+    await store.bindPost('t3_post2', 2);
+    await store.bindPost('t3_post3', 3);
+    await store.bindPost('t3_post4', 4);
+
+    // AC-75: first on-day solve with no prior day sets streak to 1.
+    const day1 = await service.solve(ctx(), { puzzle: 1, placements: ABOVE_PAR });
+    expect(day1.streak).toBe(1);
+
+    // AC-77: improve on the same puzzle leaves streak unchanged.
+    const day1Improve = await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    expect(day1Improve.streak).toBe(1);
+
+    // AC-74: consecutive on-day solve increments streak.
+    setNow(new Date('2026-12-09T10:00:00Z'));
+    const day2 = await service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+    expect(day2.streak).toBe(2);
+
+    setNow(new Date('2026-12-10T10:00:00Z'));
+    const day3 = await service.solve(ctx({ postId: 't3_post3' }), { puzzle: 3, placements: [...p3.solution] });
+    expect(day3.streak).toBe(3);
+
+    // AC-77: solving a puzzle outside its UTC date leaves streak unchanged.
+    const offDay = await service.solve(ctx({ postId: 't3_post4' }), { puzzle: 4, placements: [...p4.solution] });
+    expect(offDay.streak).toBe(3);
+
+    // Missing day 4 (2026-12-11), then solving an archive puzzle on day 5 returns shown streak 0.
+    setNow(new Date('2026-12-12T10:00:00Z'));
+    const p5 = getPuzzle(5);
+    const p6 = getPuzzle(6);
+    if (!p5 || !p6) throw new Error('puzzles 5..6 missing from the library');
+    await store.bindPost('t3_post5', 5);
+    await store.bindPost('t3_post6', 6);
+    const lateArchive = await service.solve(ctx({ postId: 't3_post6' }), {
+      puzzle: 6,
+      placements: [...p6.solution],
+    });
+    expect(lateArchive.streak).toBe(0);
+
+    // AC-75: solving puzzle 5 on day 5 after missing day 4 resets streak to 1.
+    const day5 = await service.solve(ctx({ postId: 't3_post5' }), { puzzle: 5, placements: [...p5.solution] });
+    expect(day5.streak).toBe(1);
+  });
+
+  it('AC-90: solving a revealed puzzle throws 409 revealed and stores no solve or stats', async () => {
+    const { service, store } = await setup();
+    await service.reveal(ctx(), { puzzle: 1 });
+    const error = await rejection(service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION }));
+    expect([error.code, error.status]).toEqual(['revealed', 409]);
+    expect(await store.stats(1, puzzle.par)).toEqual({ solvers: 0, atParPercent: null });
+    expect((await service.game(ctx())).player?.state).toBe('revealed');
+  });
+});
+
+describe('reveal', () => {
+  it('AC-89, AC-90: reveals without any run record, returns solution, and sets state to revealed without stats', async () => {
+    const { service, store } = await setup();
+    const res: RevealResponse = await service.reveal(ctx(), { puzzle: 1 });
+    expect(res).toEqual({ solution: PAR_SOLUTION, streak: 0 });
+    expect(await store.stats(1, puzzle.par)).toEqual({ solvers: 0, atParPercent: null });
+    const view = await store.playerView('u1', 1, 1);
+    expect(view.state).toBe('revealed');
+  });
+
+  it('AC-78: an on-day reveal resets streak to 0; an off-day reveal leaves streak unchanged', async () => {
+    const { service, store, setNow } = await setup();
+    const p2 = getPuzzle(2);
+    const p3 = getPuzzle(3);
+    if (!p2 || !p3) throw new Error('puzzles 2..3 missing from the library');
+    await store.bindPost('t3_post2', 2);
+    await store.bindPost('t3_post3', 3);
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    setNow(new Date('2026-12-09T10:00:00Z'));
+    await service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+
+    // Off-day reveal on puzzle 3 while today is day 2 keeps streak at 2.
+    const offDayReveal = await service.reveal(ctx({ postId: 't3_post3' }), { puzzle: 3 });
+    expect(offDayReveal.streak).toBe(2);
+
+    // On-day reveal on puzzle 3 on day 3 resets streak to 0.
+    setNow(new Date('2026-12-10T10:00:00Z'));
+    const onDayReveal = await service.reveal(ctx({ postId: 't3_post3' }), { puzzle: 3 });
+    expect(onDayReveal.streak).toBe(0);
+    expect((await service.game(ctx({ postId: 't3_post3' }))).player?.streak).toBe(0);
+  });
+
+  it('401 logged-out when there is no user', async () => {
+    const { service } = await setup();
+    const error = await rejection(service.reveal(ctx({ userId: undefined, username: undefined }), { puzzle: 1 }));
+    expect([error.code, error.status]).toEqual(['logged-out', 401]);
+  });
+
+  it('400 wrong-puzzle when puzzle does not match the post', async () => {
+    const { service } = await setup();
+    const error = await rejection(service.reveal(ctx(), { puzzle: 2 }));
+    expect([error.code, error.status]).toEqual(['wrong-puzzle', 400]);
+  });
+
+  it('404 unbound-post when the post has no binding', async () => {
+    const { service } = await setup();
+    const error = await rejection(service.reveal(ctx({ postId: 't3_other' }), { puzzle: 1 }));
+    expect([error.code, error.status]).toEqual(['unbound-post', 404]);
+  });
+
+  it('409 already-solved when the player has already solved the puzzle', async () => {
+    const { service } = await setup();
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    const error = await rejection(service.reveal(ctx(), { puzzle: 1 }));
+    expect([error.code, error.status]).toEqual(['already-solved', 409]);
+    expect((await service.game(ctx())).player?.state).toBe('solved');
+  });
+
+  it('ADR-0012: a reveal that cannot take the lock is answered 503 server-error', async () => {
+    const redis = createMemoryRedis();
+    const store = createResultStore(redis, { sleep: () => Promise.resolve() });
+    await store.bindPost(POST, 1);
+    const service = createGameService({ store, reddit: createFakeReddit(), clock: () => DAY_ONE, launch: LAUNCH });
+    await redis.set('lock:u1:1', 'another-save', { expiration: new Date(DAY_ONE.getTime() + 3_600_000) });
+    const error = await rejection(service.reveal(ctx(), { puzzle: 1 }));
+    expect([error.code, error.status]).toEqual(['server-error', 503]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { isSolveRequest } from '../../shared/api';
+import { isPuzzleRef, isSolveRequest } from '../../shared/api';
 import type { ErrorCode, ErrorResponse } from '../../shared/api';
 import { ApiError } from '../game/errors';
 import type { GameService } from '../game/service';
@@ -46,6 +46,12 @@ export function createApiRoutes(deps: ApiDeps): Hono {
   api.post('/tutorial-done', async (c) => {
     await service.tutorialDone(readCtx());
     return c.json({ ok: true });
+  });
+
+  api.post('/reveal', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    if (!isPuzzleRef(body)) throw new ApiError('bad-request', 400);
+    return c.json(await service.reveal(readCtx(), body));
   });
 
   api.onError(handleError);

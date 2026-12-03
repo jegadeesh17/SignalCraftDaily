@@ -20,8 +20,8 @@ export interface ClientFeatures {
 /** The prototype's mock server implements everything. */
 export const ALL_FEATURES: ClientFeatures = { streak: true, share: true, flair: true, reveal: true };
 
-/** The live server's current surface: solve, save and the tutorial flag. Turn each on as its route ships. */
-export const LIVE_FEATURES: ClientFeatures = { streak: false, share: false, flair: false, reveal: false };
+/** The live server's current surface: solve, save, tutorial, streaks and reveal. Turn each on as its route ships. */
+export const LIVE_FEATURES: ClientFeatures = { streak: true, share: false, flair: false, reveal: true };
 
 export interface ClientServices {
   api: GameApi;

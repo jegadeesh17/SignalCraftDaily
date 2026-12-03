@@ -37,6 +37,7 @@ interface LiveApi {
   solve(req: SolveRequest): Promise<SolveResponse>;
   tutorialDone(): Promise<void>;
   reveal(req: PuzzleRef): Promise<unknown>;
+  share(req: PuzzleRef): Promise<unknown>;
 }
 
 async function loadLiveAdapter(): Promise<LiveApi> {
@@ -205,7 +206,7 @@ describe('tutorial flag through the live adapter (AC-27)', () => {
 describe('failures the app does not answer as a contract error', () => {
   it('a route that is not built yet rejects as rejected, not unavailable', async () => {
     const { api } = await harness();
-    expect(await failureOf(api.reveal({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'bad-request' });
+    expect(await failureOf(api.share({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'bad-request' });
   });
 
   it('a server error rejects as unavailable, so a save is retried (AC-52)', async () => {

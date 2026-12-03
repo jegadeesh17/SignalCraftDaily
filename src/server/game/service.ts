@@ -1,6 +1,8 @@
 import type {
   Best,
   GameResponse,
+  PuzzleRef,
+  RevealResponse,
   SolveRequest,
   SolveResponse,
   SplashResponse,
@@ -11,7 +13,13 @@ import { getPuzzle, toPublic } from '../../shared/puzzles/library';
 import type { LibraryPuzzle } from '../../shared/puzzles/library';
 import type { RequestCtx } from '../platform/context';
 import type { RedditActions } from '../platform/reddit';
-import { SaveBusyError, type ResultStore, type SolveOutcome, type StoredBest } from '../store/results';
+import {
+  RevealedError,
+  SaveBusyError,
+  type ResultStore,
+  type SolveOutcome,
+  type StoredBest,
+} from '../store/results';
 import { ApiError } from './errors';
 
 export interface GameService {
@@ -20,6 +28,8 @@ export interface GameService {
   /** Throws `ApiError`. */
   solve(ctx: RequestCtx, req: SolveRequest): Promise<SolveResponse>;
   tutorialDone(ctx: RequestCtx): Promise<void>;
+  /** Throws `ApiError`. */
+  reveal(ctx: RequestCtx, req: PuzzleRef): Promise<RevealResponse>;
 }
 
 export interface GameServiceDeps {
@@ -47,6 +57,10 @@ export function createGameService(deps: GameServiceDeps): GameService {
     return puzzleNumberOn(utcDateOf(clock()), launch);
   }
 
+  function activeUserId(ctx: RequestCtx): string | null {
+    return ctx.userId !== undefined && ctx.userId !== null && ctx.userId !== '' ? ctx.userId : null;
+  }
+
   /** Rank is derived from Par here, never stored (ADR-0011). */
   function withRank(best: StoredBest, par: number): Best {
     return { parts: best.parts, rank: rankFor(best.parts, par), placements: best.placements };
@@ -56,36 +70,40 @@ export function createGameService(deps: GameServiceDeps): GameService {
     async game(ctx) {
       const puzzle = await boundPuzzle(ctx);
       const now = clock();
-      const today = todayNumber();
-      let player: GameResponse['player'] = null;
-      if (ctx.userId !== undefined) {
-        const view = await store.playerView(ctx.userId, puzzle.number, today);
-        player = {
-          username: ctx.username ?? '',
-          tutorialDone: view.tutorialDone,
-          state: view.state,
-          best: view.best === null ? null : withRank(view.best, puzzle.par),
-          revealedSolution: view.revealedSolution,
-          streak: view.streak,
-          flair: view.flair,
-          flairPrompt: null,
-          sharedParts: view.sharedParts,
-        };
-      }
+      const today = puzzleNumberOn(utcDateOf(now), launch);
+      const userId = activeUserId(ctx);
+      const [stats, view] = await Promise.all([
+        store.stats(puzzle.number, puzzle.par),
+        userId === null ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
+      ]);
+      const player: GameResponse['player'] =
+        view === null
+          ? null
+          : {
+              username: ctx.username ?? '',
+              tutorialDone: view.tutorialDone,
+              state: view.state,
+              best: view.best === null ? null : withRank(view.best, puzzle.par),
+              revealedSolution: view.state === 'revealed' ? [...puzzle.solution] : null,
+              streak: view.streak,
+              flair: view.flair,
+              flairPrompt: null,
+              sharedParts: view.sharedParts,
+            };
       return {
         puzzle: toPublic(puzzle, launch),
         isArchive: puzzle.number < today,
         serverNow: now.toISOString(),
         nextPuzzleAt: nextPuzzleAt(now).toISOString(),
         player,
-        stats: null,
+        stats,
       };
     },
 
     async splash(ctx) {
       const puzzle = await boundPuzzle(ctx);
       const today = todayNumber();
-      const userId = ctx.userId !== undefined && ctx.userId !== null && ctx.userId !== '' ? ctx.userId : null;
+      const userId = activeUserId(ctx);
       const [stats, view] = await Promise.all([
         store.stats(puzzle.number, puzzle.par),
         userId === null ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
@@ -106,7 +124,8 @@ export function createGameService(deps: GameServiceDeps): GameService {
     },
 
     async solve(ctx, req) {
-      if (ctx.userId === undefined) throw new ApiError('logged-out', 401);
+      const userId = activeUserId(ctx);
+      if (userId === null) throw new ApiError('logged-out', 401);
       const puzzle = await boundPuzzle(ctx);
       if (req.puzzle !== puzzle.number) throw new ApiError('wrong-puzzle', 400);
 
@@ -115,33 +134,67 @@ export function createGameService(deps: GameServiceDeps): GameService {
       if (verdict.kind === 'unsolved') throw new ApiError('not-solved', 422);
 
       const at = clock();
+      const today = puzzleNumberOn(utcDateOf(at), launch);
+      const onDay = puzzle.number === today;
       let outcome: SolveOutcome;
       try {
-        outcome = await store.recordSolve(ctx.userId, {
+        outcome = await store.recordSolve(userId, {
           puzzle: puzzle.number,
           par: puzzle.par,
           partsUsed: verdict.partsUsed,
           placements: [...req.placements],
-          onDay: puzzle.number === puzzleNumberOn(utcDateOf(at), launch),
+          onDay,
           at,
         });
       } catch (error) {
         // The save lock stayed busy: nothing was written, and 503 tells the client to retry (ADR-0012).
         if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
+        if (error instanceof RevealedError) throw new ApiError('revealed', 409);
         throw error;
       }
+      // First on-day solves always leave lastOnDay === today, so outcome.streak is already the shown streak;
+      // other solves still read playerView(..., today) in case the player missed yesterday (AC-76).
+      const [stats, view] = await Promise.all([
+        store.stats(puzzle.number, puzzle.par),
+        outcome.firstOnDay ? Promise.resolve(null) : store.playerView(userId, puzzle.number, today),
+      ]);
       return {
         improved: outcome.improved,
         best: withRank(outcome.best, puzzle.par),
-        streak: null,
-        stats: null,
+        streak: view === null ? outcome.streak : view.streak,
+        stats,
         flairPrompt: null,
       };
     },
 
     async tutorialDone(ctx) {
-      if (ctx.userId === undefined) throw new ApiError('logged-out', 401);
-      await store.setPref(ctx.userId, { tutorialDone: true });
+      const userId = activeUserId(ctx);
+      if (userId === null) throw new ApiError('logged-out', 401);
+      await store.setPref(userId, { tutorialDone: true });
+    },
+
+    async reveal(ctx, req) {
+      const userId = activeUserId(ctx);
+      if (userId === null) throw new ApiError('logged-out', 401);
+      const puzzle = await boundPuzzle(ctx);
+      if (req.puzzle !== puzzle.number) throw new ApiError('wrong-puzzle', 400);
+
+      const at = clock();
+      const today = puzzleNumberOn(utcDateOf(at), launch);
+      const before = await store.playerView(userId, puzzle.number, today);
+      if (before.state === 'solved') throw new ApiError('already-solved', 409);
+
+      const onDay = puzzle.number === today;
+      try {
+        await store.recordReveal(userId, puzzle.number, onDay);
+      } catch (error) {
+        if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
+        throw error;
+      }
+      return {
+        solution: [...puzzle.solution],
+        streak: onDay ? 0 : before.streak,
+      };
     },
   };
 }

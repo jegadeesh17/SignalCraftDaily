@@ -141,7 +141,7 @@ describe('the entry point composes the app over the platform adapters', () => {
   });
 
   it('an unknown route is a 404 from the app, not a crash', async () => {
-    const res = await call('/api/reveal', { method: 'POST', body: { puzzle: 1 } });
+    const res = await call('/api/no-such-route', { method: 'POST', body: { puzzle: 1 } });
     expect(res.status).toBe(404);
   });
 });
