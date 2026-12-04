@@ -466,7 +466,7 @@ describe('solved state and end card', () => {
     expect(localStorage.getItem('signalcraft:v1:pending:1')).not.toBeNull();
   });
 
-  it('AC-63 logged-out players solve with no save request and see the login offer', async () => {
+  it('AC-63 and AC-64 logged-out players solve with no save request and see rank, parts, read-only stats and the login offer with no streak or flair', async () => {
     const { services, platform } = await open('scenario=logged-out');
     const solve = vi.spyOn(services.api, 'solve');
     await panel();
@@ -474,7 +474,11 @@ describe('solved state and end card', () => {
     run();
     const log = await logRegion();
     expect(solve).not.toHaveBeenCalled();
+    expect(within(log).getByText('Par')).toBeTruthy();
+    expect(within(log).getByText(/3 parts · Par\s*3/)).toBeTruthy();
+    expect(within(log).getByText('41% of 37 solvers hit Par')).toBeTruthy();
     expect(within(log).queryByText('day streak')).toBeNull();
+    expect(within(log).queryByRole('switch')).toBeNull();
     expect(within(log).queryByText(/Streak flair|Show my streak/)).toBeNull();
     fireEvent.click(within(log).getByRole('button', { name: 'Log in to keep your streak' }));
     expect(platform.showLogin).toHaveBeenCalled();
@@ -618,7 +622,49 @@ describe('share and flair', () => {
     expect(box.value.split('\n')[1]).toBe('3 parts (Par 3)');
   });
 
-  it('AC-80 and AC-111 the flair prompt warns about replacing flair, and accepting shows the switch on', async () => {
+  it('AC-118 share confirmation disappears after improving below its part count and Share re-enables', async () => {
+    await open('scenario=solved&best=over');
+    const log = await logRegion();
+    fireEvent.click(within(log).getByRole('button', { name: 'Share result' }));
+    expect(await within(log).findByRole('button', { name: 'Shared' })).toBeTruthy();
+    const firstConfirm = within(log).getByText('Comment posted on this puzzle');
+    const firstQuote = firstConfirm.closest('[role="status"]')?.querySelector('.share-quote')?.textContent ?? '';
+    expect(firstQuote).toContain('4 parts (Par 3)');
+
+    fireEvent.click(within(log).getByRole('button', { name: 'Improve' }));
+    await panel();
+    const own = new Set(['2:1', '5:1', '5:5']);
+    const spare = Array.from(document.querySelectorAll<HTMLElement>('[data-cell]')).filter(
+      (c) => /Bend|Splitter/.test(c.getAttribute('aria-label') ?? '') && !own.has(c.dataset.cell ?? '')
+    );
+    expect(spare).toHaveLength(1);
+    focusCell(Number(spare[0]?.dataset.cell?.split(':')[0]), Number(spare[0]?.dataset.cell?.split(':')[1]));
+    fireEvent.keyDown(spare[0] as HTMLElement, { key: 'Delete' });
+    run();
+
+    const better = await logRegion();
+    expect(within(better).queryByText('Comment posted on this puzzle')).toBeNull();
+    expect(within(better).queryByText(/4 parts \(Par 3\)/)).toBeNull();
+    const shareBtn = within(better).getByRole('button', { name: 'Share result' }) as HTMLButtonElement;
+    expect(shareBtn.disabled).toBe(false);
+  });
+
+  it('AC-118 a later visit with sharedParts set disables Share without showing the confirmation block', async () => {
+    localStorage.setItem('signalcraft:v1:tutorial', '1');
+    const { services } = testServices('scenario=solved');
+    const baseGame = services.api.game.bind(services.api);
+    services.api.game = async () => {
+      const response = await baseGame();
+      if (response.player) response.player.sharedParts = response.player.best?.parts ?? null;
+      return response;
+    };
+    render(<GameApp services={services} />);
+    const log = await logRegion();
+    expect((within(log).getByRole('button', { name: 'Shared' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(log).queryByText('Comment posted on this puzzle')).toBeNull();
+  });
+
+  it('AC-80, AC-111 and AC-117 the flair prompt warns about replacing flair with neutral note style, and accepting shows the switch on', async () => {
     await open('scenario=flair-prompt');
     const warning = await screen.findByText(/This replaces your current flair/);
     expect(warning.textContent).toMatch(/Cable wrangler/);
@@ -629,6 +675,28 @@ describe('share and flair', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show my streak as flair' }));
     const toggle = await screen.findByRole('switch', { name: 'Streak flair' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('AC-117 a network flair failure shows the error style as an alert', async () => {
+    localStorage.setItem('signalcraft:v1:tutorial', '1');
+    const { services } = testServices('scenario=flair-prompt');
+    const setFlair = vi.fn().mockRejectedValue({ kind: 'unavailable' });
+    services.api.setFlair = setFlair;
+    render(<GameApp services={services} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show my streak as flair' }));
+    const promptAlert = await screen.findByRole('alert');
+    expect(promptAlert.className).toBe('flair-warn');
+    expect(promptAlert.textContent).toMatch(/Couldn't reach the server/);
+
+    cleanup();
+    const solved = testServices('scenario=solved');
+    solved.services.api.setFlair = vi.fn().mockRejectedValue({ kind: 'unavailable' });
+    render(<GameApp services={solved.services} />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Streak flair' }));
+    const switchAlert = await screen.findByRole('alert');
+    expect(switchAlert.className).toBe('flair-warn');
+    expect(switchAlert.textContent).toMatch(/Couldn't reach the server/);
   });
 
   it('AC-111 "Not now" stores the choice off and never asks again', async () => {

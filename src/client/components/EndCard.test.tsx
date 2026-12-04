@@ -96,10 +96,44 @@ describe('end card', () => {
     expect((screen.getByRole('button', { name: 'Share result' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('AC-83 a card opened after sharing shows Shared without a posted-text block it does not have', () => {
+  it('AC-83, AC-118 a card opened after sharing shows Shared without a posted-text block it does not have', () => {
     card({ session: { ...session, sharedParts: 3 } });
-    expect(screen.getByRole('button', { name: 'Shared' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Shared' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText('Comment posted on this puzzle')).toBeNull();
+  });
+
+  it('AC-118 share confirmation disappears when best improves below shared parts and Share re-enables', async () => {
+    const { services } = testServices('scenario=solved');
+    const fourParts = [...solution, { row: 0, col: 5, part: 'bend' as const, orientation: 0 as const }];
+    let currentSession: Session = {
+      ...session,
+      best: { parts: 4, rank: 'solved', placements: fourParts },
+      sharedParts: null,
+    };
+    const baseProps: Omit<EndCardProps, 'session'> = {
+      services,
+      puzzle,
+      isArchive: false,
+      loggedIn: true,
+      save: { kind: 'idle' },
+      nextPuzzleAt: '2026-12-09T00:00:00.000Z',
+      serverNow: '2026-12-08T18:30:00.000Z',
+      loadedAt: Date.now(),
+      onImprove: vi.fn(),
+      onRetrySave: vi.fn(),
+      onSession: (patch) => {
+        currentSession = { ...currentSession, ...patch };
+        rerender(<EndCard {...baseProps} session={currentSession} />);
+      },
+    };
+    const { rerender } = render(<EndCard {...baseProps} session={currentSession} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Share result' }));
+    expect(await screen.findByText('Comment posted on this puzzle')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Shared' }) as HTMLButtonElement).disabled).toBe(true);
+
+    rerender(<EndCard {...baseProps} session={{ ...session, sharedParts: currentSession.sharedParts }} />);
+    expect(screen.queryByText('Comment posted on this puzzle')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Share result' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('AC-86 shows no Share on a revealed puzzle', () => {
@@ -108,13 +142,60 @@ describe('end card', () => {
     expect(within(screen.getByRole('region', { name: 'Daily log' })).getByText('Revealed')).toBeTruthy();
   });
 
-  it('AC-64 a logged-out card shows rank, parts, read-only stats and the login offer, and no streak', () => {
-    card({ loggedIn: false });
+  it('AC-64 a logged-out card shows rank, parts, read-only stats and the login offer calling showLogin, with no streak or flair UI', () => {
+    const { props } = card({
+      loggedIn: false,
+      session: { ...session, flair: 'unset', flairPrompt: { currentFlair: 'Signal Tech' } },
+    });
     expect(screen.getByText('Par')).toBeTruthy();
     expect(screen.getByText(/3 parts · Par\s*3/)).toBeTruthy();
     expect(screen.getByText('55% of 40 solvers hit Par')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Log in to keep your streak' })).toBeTruthy();
+    const loginBtn = screen.getByRole('button', { name: 'Log in to keep your streak' });
+    fireEvent.click(loginBtn);
+    expect(props.services.platform.showLogin).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('day streak')).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show my streak as flair' })).toBeNull();
+    expect(screen.queryByText(/Flair unavailable/)).toBeNull();
+  });
+
+  it('AC-117 shows the replace-flair note with neutral info style and non-alert role, and skips it when blank', () => {
+    card({
+      session: { ...session, flair: 'unset', flairPrompt: { currentFlair: 'Signal Tech' } },
+    });
+    const note = screen.getByText(/This replaces your current flair, “Signal Tech”/);
+    expect(note.className).toBe('flair-info');
+    expect(note.getAttribute('role')).toBe('note');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    cleanup();
+    card({
+      session: { ...session, flair: 'unset', flairPrompt: { currentFlair: '' } },
+    });
+    expect(screen.queryByText(/This replaces your current flair/)).toBeNull();
+  });
+
+  it('AC-117 shows an error alert when a flair request cannot reach the server (from prompt or switch)', async () => {
+    const { services } = testServices('scenario=flair-prompt');
+    services.api.setFlair = vi.fn().mockRejectedValue({ kind: 'unavailable' });
+
+    card({
+      services,
+      session: { ...session, flair: 'unset', flairPrompt: { currentFlair: 'Cable wrangler' } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show my streak as flair' }));
+    const promptAlert = await screen.findByRole('alert');
+    expect(promptAlert.className).toBe('flair-warn');
+    expect(promptAlert.textContent).toMatch(/Couldn't reach the server/);
+
+    cleanup();
+    card({
+      services,
+      session: { ...session, flair: 'on', flairPrompt: null },
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'Streak flair' }));
+    const switchAlert = await screen.findByRole('alert');
+    expect(switchAlert.className).toBe('flair-warn');
+    expect(switchAlert.textContent).toMatch(/Couldn't reach the server/);
   });
 });

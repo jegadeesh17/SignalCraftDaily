@@ -21,10 +21,10 @@ export interface SharePanelProps {
   primary: boolean;
 }
 
-/** Share: posts the spoiler-free comment, or opens a copy box when that is not possible (J9). */
+/** Share: posts the spoiler-free comment, or opens a copy box when that is not possible (AC-83, AC-84). */
 export function SharePanel({ services, puzzle, loggedIn, bestParts, sharedParts, fallbackText, onShared, primary }: SharePanelProps) {
   const [state, setState] = useState<ShareState>({ kind: 'idle' });
-  /** What the server posted, kept so the card can show it (J9). */
+  /** What the server posted, kept in memory so it disappears on improvement or a later visit (AC-118). */
   const [posted, setPosted] = useState<{ text: string; parts: number } | null>(null);
   const shared = loggedIn && sharedParts === bestParts;
 

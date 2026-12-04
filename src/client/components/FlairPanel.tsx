@@ -35,7 +35,7 @@ export function FlairPanel({ services, flair, prompt, onChange }: FlairPanelProp
     return (
       <div className="flair-prompt">
         <p className="flair-switch-label">Streak flair</p>
-        {prompt.currentFlair !== null && (
+        {prompt.currentFlair !== null && prompt.currentFlair !== '' && (
           <p className="flair-info" role="note">
             This replaces your current flair, “{prompt.currentFlair}”. Turning it off restores it.
           </p>
