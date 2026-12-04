@@ -26,8 +26,12 @@ export function SplashSkeleton() {
   );
 }
 
-function SolverLine({ data }: { data: SplashResponse }) {
-  if (data.me) {
+function normalizeStreak(streak: number): number {
+  return Number.isFinite(streak) && streak > 0 ? Math.trunc(streak) : 0;
+}
+
+function SolverLine({ data, loggedIn }: { data: SplashResponse; loggedIn: boolean }) {
+  if (loggedIn && data.me) {
     return (
       <p className="splash-result">
         <span className="stamp stamp-small" data-kind={data.me.rank}>
@@ -48,9 +52,12 @@ function SolverLine({ data }: { data: SplashResponse }) {
 /** The inline feed card: the day's panel with its lamps dark, and one big PLAY lever. */
 export function SplashCard({ data, services }: { data: SplashResponse; services: ClientServices }) {
   const { puzzle } = data;
+  // Login state comes strictly from `player`, never from `me` (ADR-0009).
+  const loggedIn = data.player !== null;
+  const streak = data.player !== null ? normalizeStreak(data.player.streak) : null;
   const cells = parseRowsForDrawing(puzzle.rows);
   const lamps = new Map<string, LampState>();
-  if (data.me) {
+  if (loggedIn && data.me) {
     cells.forEach((line, row) =>
       line.forEach((cell, col) => {
         if (cell.kind === 'target') lamps.set(`${row}:${col}`, 'lit');
@@ -58,7 +65,10 @@ export function SplashCard({ data, services }: { data: SplashResponse; services:
     );
   }
   return (
-    <main className="splash">
+    <main
+      className={loggedIn ? 'splash' : 'splash splash-logged-out'}
+      data-auth={loggedIn ? 'signed-in' : 'logged-out'}
+    >
       <div className="splash-panel">
         <span className="screw screw-tl" aria-hidden="true" />
         <span className="screw screw-tr" aria-hidden="true" />
@@ -80,7 +90,17 @@ export function SplashCard({ data, services }: { data: SplashResponse; services:
           <span>Par&nbsp;{puzzle.par}</span>
           <Pips difficulty={puzzle.difficulty} />
         </p>
-        <SolverLine data={data} />
+        {streak !== null && services.features.streak && (
+          <p className="splash-streak num">Streak {streak}</p>
+        )}
+        {!loggedIn && (
+          <p className="splash-guest">
+            {services.features.streak
+              ? 'Not logged in — log in to keep your streak.'
+              : 'Not logged in — log in to save your result.'}
+          </p>
+        )}
+        <SolverLine data={data} loggedIn={loggedIn} />
         <button type="button" className="run-lever play-lever" onClick={(e) => services.platform.expand(e.nativeEvent)}>
           <svg viewBox="0 0 48 48" className="run-lever-icon" aria-hidden="true" focusable="false">
             <rect x={20} y={6} width={8} height={36} rx={4} className="fill-bakelite-hi stroke-engrave" strokeWidth={1.5} />
