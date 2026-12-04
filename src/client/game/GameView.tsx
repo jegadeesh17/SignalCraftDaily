@@ -9,6 +9,7 @@ import { EndCard } from '../components/EndCard';
 import { Plate } from '../components/Plate';
 import { HatchDefs } from '../components/Tray';
 import { createLocalStore } from '../storage/local';
+import { createSoundPlayer } from '../sound/sound';
 import { PlayScreen } from './PlayScreen';
 import type { SolveVerdict } from './PlayScreen';
 import { createSaveQueue } from './save-queue';
@@ -43,6 +44,8 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
   const { puzzle, player } = game;
   const loggedIn = player !== null;
   const [store] = useState(() => createLocalStore());
+  const [muted, setMuted] = useState(() => store.muted());
+  const [sound] = useState(() => createSoundPlayer({ initialMuted: store.muted() }));
   const [session, setSession] = useState<Session>(() => initialSession(game));
   const [save, setSave] = useState<SaveStatus>({ kind: 'idle' });
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -62,6 +65,15 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
   useEffect(() => {
     latest.current = { session, puzzle };
   });
+
+  useEffect(() => () => sound.dispose(), [sound]);
+
+  const toggleMute = useCallback(() => {
+    const next = !muted;
+    sound.setMuted(next);
+    store.setMuted(next);
+    setMuted(next);
+  }, [muted, sound, store]);
 
   const patch = useCallback((p: Partial<Session>) => setSession((s) => ({ ...s, ...p })), []);
 
@@ -208,6 +220,8 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
         par={puzzle.par}
         difficulty={puzzle.difficulty}
         heading={screen === 'tutorial' ? 'Practice' : undefined}
+        muted={muted}
+        onToggleMute={toggleMute}
         onHelp={screen === 'tutorial' || improving ? undefined : replayTutorial}
       />
       {game.isArchive && (
@@ -251,6 +265,7 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
           onSkip={finishTutorial}
           onReveal={() => undefined}
           removeHint={{ shouldShow: () => false, markSeen: () => undefined }}
+          sound={sound}
         />
       ) : (
         <PlayScreen
@@ -278,6 +293,7 @@ export function GameView({ services, game, loadedAt }: GameViewProps) {
           }}
           onReveal={() => void reveal()}
           removeHint={{ shouldShow: () => !store.removeHintSeen(), markSeen: () => store.markRemoveHintSeen() }}
+          sound={sound}
         />
       )}
     </div>

@@ -32,9 +32,11 @@ describe('local storage', () => {
     store.savePending({ puzzle: 3, placements: [placement] });
     store.markTutorialDone();
     store.markRemoveHintSeen();
+    store.setMuted(true);
     expect([...storage.data.keys()].sort()).toEqual([
       'signalcraft:v1:board:3',
       'signalcraft:v1:hint-remove',
+      'signalcraft:v1:muted',
       'signalcraft:v1:pending:3',
       'signalcraft:v1:tutorial',
     ]);
@@ -53,6 +55,19 @@ describe('local storage', () => {
     expect(store.tutorialDone()).toBe(false);
     store.markTutorialDone();
     expect(store.tutorialDone()).toBe(true);
+  });
+
+  it('AC-92 persists mute preference and ignores corrupt values', () => {
+    const storage = memory();
+    const store = createLocalStore(storage);
+    expect(store.muted()).toBe(false);
+    store.setMuted(true);
+    expect(store.muted()).toBe(true);
+    expect(storage.getItem('signalcraft:v1:muted')).toBe('1');
+    store.setMuted(false);
+    expect(store.muted()).toBe(false);
+    storage.setItem('signalcraft:v1:muted', 'corrupt');
+    expect(store.muted()).toBe(false);
   });
 
   it('ignores and removes corrupt entries instead of throwing', () => {
@@ -80,9 +95,11 @@ describe('local storage', () => {
       store.clearPending(3);
       store.markTutorialDone();
       store.markRemoveHintSeen();
+      store.setMuted(true);
     }).not.toThrow();
     expect(store.loadDraft(3)).toBeNull();
     expect(store.tutorialDone()).toBe(false);
+    expect(store.muted()).toBe(false);
   });
 
   it('works with no storage at all', () => {

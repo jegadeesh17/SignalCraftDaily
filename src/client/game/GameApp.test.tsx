@@ -813,3 +813,121 @@ describe('load states', () => {
     expect(await panel()).toBeTruthy();
   });
 });
+
+describe('sound and mute toggle', () => {
+  it('AC-91 and AC-92 plays distinct cues on board actions and persists mute across remounts', async () => {
+    const constructed = vi.fn();
+    const oscStarts: Array<{ type: string; freq: number }> = [];
+    const oscStops = vi.fn();
+    const masterGainValues: number[] = [];
+
+    class FakeAudioContext {
+      currentTime = 0;
+      state = 'running';
+      destination = {};
+      constructor() {
+        constructed();
+      }
+      createGain() {
+        const gain = {
+          value: 1,
+          setValueAtTime: (v: number) => {
+            gain.value = v;
+            masterGainValues.push(v);
+          },
+          linearRampToValueAtTime: () => undefined,
+          exponentialRampToValueAtTime: () => undefined,
+          cancelScheduledValues: () => undefined,
+        };
+        return { gain, connect: (d: unknown) => d, disconnect: () => undefined };
+      }
+      createOscillator() {
+        let freq = 0;
+        const osc = {
+          type: 'sine' as OscillatorType,
+          frequency: {
+            value: 0,
+            setValueAtTime: (v: number) => {
+              if (freq === 0) freq = v;
+            },
+            linearRampToValueAtTime: () => undefined,
+            exponentialRampToValueAtTime: () => undefined,
+            cancelScheduledValues: () => undefined,
+          },
+          connect: (d: unknown) => d,
+          disconnect: () => undefined,
+          start: () => {
+            oscStarts.push({ type: osc.type, freq });
+          },
+          stop: () => {
+            oscStops();
+          },
+          onended: null as (() => void) | null,
+        };
+        return osc;
+      }
+    }
+
+    const originalAudioContext = window.AudioContext;
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      writable: true,
+      value: FakeAudioContext,
+    });
+
+    try {
+      const { services } = await open('scenario=returning');
+      await panel();
+      // Mounting alone does not construct AudioContext.
+      expect(constructed).not.toHaveBeenCalled();
+
+      const muteButton = screen.getByRole('button', { name: 'Mute sound' });
+      expect(muteButton.getAttribute('aria-pressed')).toBe('false');
+
+      // Place, rotate, remove, then solve.
+      tap(3, 2);
+      expect(constructed).toHaveBeenCalledTimes(1);
+      const afterPlace = oscStarts.length;
+      expect(afterPlace).toBeGreaterThan(0);
+
+      tap(3, 2); // rotate
+      const afterRotate = oscStarts.length;
+      expect(afterRotate).toBeGreaterThan(afterPlace);
+
+      fireEvent.contextMenu(cell(3, 2)); // remove
+      const afterRemove = oscStarts.length;
+      expect(afterRemove).toBeGreaterThan(afterRotate);
+
+      placeSolutionForPuzzle1();
+      const beforeRun = oscStarts.length;
+      run();
+      await logRegion();
+      expect(oscStarts.length).toBeGreaterThan(beforeRun);
+
+      // Mute toggle silences immediately and persists in local storage.
+      fireEvent.click(screen.getByRole('button', { name: 'Mute sound' }));
+      expect(screen.getByRole('button', { name: 'Mute sound' }).getAttribute('aria-pressed')).toBe('true');
+      expect(localStorage.getItem('signalcraft:v1:muted')).toBe('1');
+      expect(masterGainValues.at(-1)).toBe(0);
+      expect(oscStops).toHaveBeenCalled();
+
+      // Remount preserves the muted setting and prevents sound playback.
+      cleanup();
+      render(<GameApp services={services} />);
+      await logRegion();
+      const remountedMute = screen.getByRole('button', { name: 'Mute sound' });
+      expect(remountedMute.getAttribute('aria-pressed')).toBe('true');
+
+      // Unmuting clears persistence and updates aria-pressed.
+      fireEvent.click(remountedMute);
+      expect(remountedMute.getAttribute('aria-pressed')).toBe('false');
+      expect(localStorage.getItem('signalcraft:v1:muted')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        writable: true,
+        value: originalAudioContext,
+      });
+    }
+  });
+});

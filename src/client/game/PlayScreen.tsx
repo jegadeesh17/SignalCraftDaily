@@ -16,6 +16,7 @@ import { lampsSoFar, leakMarks, overlayAt } from './trail';
 import { useBoardInput } from './use-board-input';
 import { usePrefersReducedMotion } from './use-reduced-motion';
 import { useRunPlayer } from './use-run-player';
+import type { SoundPlayer } from '../sound/sound';
 
 export interface PlayPuzzle {
   par: number;
@@ -51,6 +52,7 @@ export interface PlayScreenProps {
   onReveal: () => void;
   /** The one-time "how to remove a part" hint (AC-28). */
   removeHint: { shouldShow: () => boolean; markSeen: () => void };
+  sound?: SoundPlayer | undefined;
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -121,7 +123,10 @@ export function PlayScreen(props: PlayScreenProps) {
   );
 
   const run = useRunPlayer((trace) => {
-    if (trace.solved) void settleSolve(trace);
+    if (trace.solved) {
+      latest.current.props.sound?.play('solve');
+      void settleSolve(trace);
+    }
   });
   const running = run.state.phase === 'running';
   const trace = run.state.trace;
@@ -133,6 +138,13 @@ export function PlayScreen(props: PlayScreenProps) {
       if (editsLayout(command)) {
         run.reset();
         p.onEdit();
+      }
+      if (command.type === 'place' || command.type === 'move') {
+        p.sound?.play('place');
+      } else if (command.type === 'rotate') {
+        p.sound?.play('rotate');
+      } else if (command.type === 'remove' || (command.type === 'clear' && current.placements.length > 0)) {
+        p.sound?.play('remove');
       }
       if (
         command.type === 'place' &&
@@ -151,11 +163,12 @@ export function PlayScreen(props: PlayScreenProps) {
   );
 
   const startRun = useCallback(() => {
-    const { board: current } = latest.current;
+    const { board: current, props: p } = latest.current;
     if (run.state.phase === 'running') return;
     const result = runPulses(current.board, current.placements);
     setHintVisible(false);
     setRuns((n) => n + 1);
+    p.sound?.play('run');
     run.start(result, reduced);
   }, [reduced, run]);
 

@@ -26,6 +26,8 @@ export interface LocalStore {
   markTutorialDone(): void;
   removeHintSeen(): boolean;
   markRemoveHintSeen(): void;
+  muted(): boolean;
+  setMuted(muted: boolean): void;
 }
 
 const PREFIX = 'signalcraft:v1:';
@@ -34,6 +36,7 @@ const keys = {
   pending: (n: number) => `${PREFIX}pending:${n}`,
   tutorial: `${PREFIX}tutorial`,
   hintRemove: `${PREFIX}hint-remove`,
+  muted: `${PREFIX}muted`,
 };
 
 function browserStorage(): StorageLike | null {
@@ -98,5 +101,7 @@ export function createLocalStore(storage: StorageLike | null = browserStorage())
     markTutorialDone: () => write(keys.tutorial, '1'),
     removeHintSeen: () => read(keys.hintRemove) === '1',
     markRemoveHintSeen: () => write(keys.hintRemove, '1'),
+    muted: () => read(keys.muted) === '1',
+    setMuted: (muted) => (muted ? write(keys.muted, '1') : remove(keys.muted)),
   };
 }

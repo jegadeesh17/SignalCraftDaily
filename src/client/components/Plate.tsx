@@ -1,3 +1,5 @@
+import { MuteToggle } from './MuteToggle';
+
 /** Three rivets: how hard today's panel is. */
 export function Pips({ difficulty }: { difficulty: 1 | 2 | 3 }) {
   return (
@@ -15,12 +17,16 @@ export interface PlateProps {
   difficulty: 1 | 2 | 3;
   /** Replaces the puzzle number on the plate, for example the practice panel. */
   heading?: string | undefined;
+  /** Whether sound effects are muted. */
+  muted?: boolean | undefined;
+  /** Toggles sound mute in the header plate. */
+  onToggleMute?: (() => void) | undefined;
   /** Shown as a help button that replays the tutorial. */
   onHelp?: (() => void) | undefined;
 }
 
 /** The engraved plate across the top of the panel. */
-export function Plate({ number, par, difficulty, heading, onHelp }: PlateProps) {
+export function Plate({ number, par, difficulty, heading, muted, onToggleMute, onHelp }: PlateProps) {
   return (
     <header className="plate">
       <h1 className="plate-title">
@@ -42,6 +48,7 @@ export function Plate({ number, par, difficulty, heading, onHelp }: PlateProps) 
       </h1>
       <div className="plate-tools">
         {!heading && <Pips difficulty={difficulty} />}
+        {onToggleMute && <MuteToggle muted={Boolean(muted)} onToggle={onToggleMute} />}
         {onHelp && (
           <button type="button" className="plate-help" onClick={onHelp} aria-label="Replay the tutorial">
             ?

@@ -209,6 +209,37 @@ button {
   background: var(--color-bakelite-hi);
 }
 
+.plate-mute {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid var(--color-engrave);
+  border-radius: var(--radius-hw);
+  background: transparent;
+  color: var(--color-engrave);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.plate-mute::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.plate-mute:hover {
+  background: var(--color-bakelite-hi);
+}
+
+.plate-mute[data-muted] {
+  border-color: var(--color-enamel-joint);
+  color: var(--color-enamel-joint);
+}
+
 .plate :focus-visible {
   outline-color: var(--color-engrave);
 }
