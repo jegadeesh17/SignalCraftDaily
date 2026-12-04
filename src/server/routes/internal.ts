@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { puzzleNumberOn, utcDateOf } from '../../shared/calendar';
-import { puzzleCount } from '../../shared/puzzles/library';
+import { getPuzzle, puzzleCount } from '../../shared/puzzles/library';
 import { puzzleLabel } from '../../shared/share';
+import { DAILY_TASK_NAME } from '../daily/poster';
 import type { DailyPoster } from '../daily/poster';
 import type { RequestCtx } from '../platform/context';
 
@@ -40,10 +41,35 @@ function readPuzzleNumber(body: unknown): number | null {
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : null;
 }
 
-/** The `/internal` routes the platform calls: the moderator menu item and its form (AC-72). */
+/** Reads the task name from a scheduled-task request body, or null if missing/malformed. */
+function readTaskName(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const name = (body as { name?: unknown }).name;
+  return typeof name === 'string' && name.trim() !== '' ? name : null;
+}
+
+/** The `/internal` routes the platform calls: menu, form, scheduler, and lifecycle triggers. */
 export function createInternalRoutes(deps: InternalDeps): Hono {
-  const { poster, readCtx } = deps;
+  const { poster, clock, launch, readCtx } = deps;
   const internal = new Hono();
+
+  async function handleLifecycleTrigger(label: string) {
+    try {
+      await poster.reconcileJobs();
+    } catch (error) {
+      console.error(`${label} job reconciliation failed`, error);
+    }
+
+    const today = puzzleNumberOn(utcDateOf(clock()), launch);
+    if (getPuzzle(today) !== undefined) {
+      try {
+        await poster.ensurePost(today);
+      } catch (error) {
+        console.error(`${label} daily post failed for puzzle ${today}`, error);
+      }
+    }
+    return {};
+  }
 
   internal.post('/menu/create-post', (c) => {
     const response: UiResponse = {
@@ -98,6 +124,30 @@ export function createInternalRoutes(deps: InternalDeps): Hono {
       return c.json(toast('Could not create the post. Try again.'));
     }
   });
+
+  internal.post('/scheduler/daily-post', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const taskName = readTaskName(body);
+    if (taskName === DAILY_TASK_NAME) {
+      await poster.runDaily(clock());
+    } else {
+      console.error(`unrecognised scheduled task: ${String(taskName)}`);
+      try {
+        await poster.reconcileJobs();
+      } catch (error) {
+        console.error('scheduled task job reconciliation failed', error);
+      }
+    }
+    return c.json({});
+  });
+
+  internal.post('/triggers/on-app-install', async (c) =>
+    c.json(await handleLifecycleTrigger('on-app-install')),
+  );
+
+  internal.post('/triggers/on-app-upgrade', async (c) =>
+    c.json(await handleLifecycleTrigger('on-app-upgrade')),
+  );
 
   return internal;
 }

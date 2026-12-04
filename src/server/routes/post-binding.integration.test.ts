@@ -34,7 +34,8 @@ function setup(clockAt: () => Date = () => DAY_THREE) {
   const redis = createMemoryRedis(clock);
   const store = createResultStore(redis, { now: clock });
   const reddit = createFakeReddit();
-  const poster = createDailyPoster({ redis, store, reddit, clock, launch: LAUNCH });
+  const scheduler = { list: async () => [], cancel: async () => undefined };
+  const poster = createDailyPoster({ redis, store, reddit, scheduler, clock, launch: LAUNCH });
   const service = createGameService({ store, reddit, clock, launch: LAUNCH });
   let current: RequestCtx = MODERATOR;
   const app = createApp({

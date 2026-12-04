@@ -18,6 +18,8 @@ const platform = vi.hoisted(() => ({
   },
   redis: undefined as RedisLike | undefined,
   submitCustomPost: vi.fn(async (_input: { title: string }) => ({ id: 't3_live2' })),
+  listJobs: vi.fn(async () => [] as Array<{ id: string; name: string; cron?: string }>),
+  cancelJob: vi.fn(async (_id: string) => undefined),
 }));
 
 vi.mock('@devvit/web/server', async () => {
@@ -27,6 +29,7 @@ vi.mock('@devvit/web/server', async () => {
     context: platform.context,
     redis: platform.redis,
     reddit: { submitCustomPost: platform.submitCustomPost },
+    scheduler: { listJobs: platform.listJobs, cancelJob: platform.cancelJob },
     createServer: vi.fn(),
     getServerPort: vi.fn(() => 3000),
   };
@@ -143,5 +146,18 @@ describe('the entry point composes the app over the platform adapters', () => {
   it('an unknown route is a 404 from the app, not a crash', async () => {
     const res = await call('/api/no-such-route', { method: 'POST', body: { puzzle: 1 } });
     expect(res.status).toBe(404);
+  });
+
+  it('the lifecycle trigger reconciles scheduled jobs through the live JobScheduler adapter', async () => {
+    platform.listJobs.mockResolvedValueOnce([
+      { id: 'job-keep', name: 'daily-post', cron: '0 0 * * *' },
+      { id: 'job-dup', name: 'daily-post', cron: '0 0 * * *' },
+      { id: 'job-old', name: 'legacy-job', cron: '0 0 * * *' },
+    ]);
+
+    const res = await call('/internal/triggers/on-app-install', { method: 'POST', body: {} });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({});
+    expect(platform.cancelJob.mock.calls.map((c) => c[0])).toEqual(['job-dup', 'job-old']);
   });
 });
