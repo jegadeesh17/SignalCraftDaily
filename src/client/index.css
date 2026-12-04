@@ -153,6 +153,7 @@ button {
 
 .plate-title {
   margin: 0;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -187,14 +188,20 @@ button {
 }
 
 .plate-tools {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .plate-help {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 36px;
   height: 36px;
+  padding: 0;
   border: 2px solid var(--color-engrave);
   border-radius: 50%;
   background: transparent;
@@ -203,10 +210,24 @@ button {
   font-size: var(--text-body);
   line-height: 1;
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+/* Expand hit area to 44x44 CSS px without growing the 44px header plate (AC-95). */
+.plate-help::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
 }
 
 .plate-help:hover {
   background: var(--color-bakelite-hi);
+}
+
+.plate-help:active {
+  transform: translateY(1px);
 }
 
 .plate-mute {
@@ -222,7 +243,9 @@ button {
   background: transparent;
   color: var(--color-engrave);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 
 .plate-mute::after {
@@ -233,6 +256,10 @@ button {
 
 .plate-mute:hover {
   background: var(--color-bakelite-hi);
+}
+
+.plate-mute:active {
+  transform: translateY(1px);
 }
 
 .plate-mute[data-muted] {
@@ -566,6 +593,10 @@ button {
 
 .link-button {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   padding: 0 var(--space-2);
   border: 0;
@@ -579,6 +610,17 @@ button {
   text-decoration-thickness: 2px;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.link-button:hover:not(:disabled) {
+  opacity: 0.78;
+}
+
+.link-button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 /* ---------- tray ---------- */
@@ -682,15 +724,20 @@ button {
 .btn {
   box-sizing: border-box;
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 2px solid var(--color-ink);
   border-radius: var(--radius-hw);
   background: transparent;
   color: var(--color-ink);
   font-size: var(--text-label);
   font-weight: 700;
+  line-height: 1.2;
   letter-spacing: 0.1em;
+  text-align: center;
   text-transform: uppercase;
   cursor: pointer;
   transition:
@@ -853,8 +900,8 @@ button {
   box-shadow: var(--shadow-plate);
 }
 
-.log:focus {
-  outline: none; /* the card takes focus only when it appears, so screen readers start at the log */
+.log:focus:not(:focus-visible) {
+  outline: none; /* programmatic focus on mount moves screen readers here without a ring */
 }
 
 .log-hero {
@@ -866,11 +913,16 @@ button {
   border-bottom: 2px solid var(--color-ink);
 }
 
+.log-streak {
+  min-width: 0;
+}
+
 .log-streak-line {
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
 .log-streak-num {
@@ -906,6 +958,7 @@ button {
 }
 
 .log-next {
+  min-width: 0;
   text-align: right;
 }
 
@@ -947,6 +1000,7 @@ button {
 }
 
 .log-figures {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1014,6 +1068,10 @@ button {
 
 .log-actions > .btn {
   flex: 1 1 120px;
+}
+
+.log-actions > .btn-bakelite:first-child:has(~ .btn ~ .btn) {
+  flex-basis: 100%;
 }
 
 .share-box {
@@ -1085,6 +1143,7 @@ button {
 .save-note[data-failed] {
   color: var(--color-fault-text);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -1115,6 +1174,7 @@ button {
   border-left: 3px solid var(--color-ink-mute);
   font-weight: 600;
   color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .flair-note {
@@ -1149,7 +1209,12 @@ button {
   border-top: 1px solid var(--color-paper-line);
 }
 
+.flair-switch-row .flair-warn {
+  flex-basis: 100%;
+}
+
 .flair-switch-label {
+  margin: 0;
   font-size: var(--text-label);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1169,13 +1234,29 @@ button {
   border: 2px solid var(--color-ink);
   border-radius: var(--radius-hw);
   background: transparent;
+  color: var(--color-ink);
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.switch:hover:not(:disabled) {
+  background: var(--color-enamel-deep);
 }
 
 .switch[aria-checked='true'] {
   flex-direction: row-reverse;
   background: var(--color-bakelite);
   color: var(--color-engrave);
+}
+
+.switch[aria-checked='true']:hover:not(:disabled) {
+  background: var(--color-bakelite-hi);
+}
+
+.switch:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .switch:disabled {
@@ -1195,6 +1276,27 @@ button {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* Compact end card below 380px so stamps and hero countdowns never collide or clip (AC-95). */
+@media (max-width: 379px) {
+  .log {
+    padding: var(--space-3);
+  }
+  .log-hero {
+    gap: var(--space-2);
+  }
+  .log-next {
+    max-width: 12ch;
+  }
+  .log-result {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .stamp:not(.stamp-small) {
+    font-size: var(--text-lead);
+    padding: 2px var(--space-2) 0;
+  }
 }
 
 /* ---------- confirm dialog ---------- */
@@ -1348,12 +1450,13 @@ button {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  width: min(100%, calc(100dvh - 18.5rem));
+  width: min(100%, max(260px, calc(100dvh - 18.5rem)));
   min-width: 0;
 }
 
 .splash-title {
   margin: 0;
+  max-width: 100%;
   font-size: clamp(1.5625rem, 4.4cqi + 0.9rem, var(--text-display));
   font-weight: 700;
   line-height: 1;
@@ -1378,6 +1481,8 @@ button {
 }
 
 .splash-streak {
+  box-sizing: border-box;
+  max-width: 100%;
   margin: 0;
   padding: var(--space-1) var(--space-2);
   background: var(--color-paper);
@@ -1392,6 +1497,8 @@ button {
 }
 
 .splash-guest {
+  box-sizing: border-box;
+  max-width: 100%;
   margin: 0;
   padding: var(--space-1) var(--space-2);
   background: var(--color-paper);
@@ -1413,8 +1520,9 @@ button {
 
 .splash-result {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
 }
 
 @media (min-width: 420px), (max-height: 420px) {
@@ -1441,6 +1549,9 @@ button {
     width: min(46%, calc(100dvh - 16px));
     padding: 8px;
   }
+  .splash-title {
+    font-size: var(--text-title);
+  }
   .splash-line {
     font-size: var(--text-body);
   }
@@ -1450,6 +1561,10 @@ button {
   .splash-count,
   .splash-result {
     font-size: var(--text-body);
+  }
+  .splash-result .stamp-small {
+    font-size: var(--text-body);
+    padding: 2px var(--space-2) 0;
   }
   .play-lever {
     min-height: 48px;
