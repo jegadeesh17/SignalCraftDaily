@@ -18,9 +18,11 @@ import { buildShareText } from '../../shared/share';
 import type { RequestCtx } from '../platform/context';
 import type { RedditActions } from '../platform/reddit';
 import {
+  AlreadySolvedError,
   RevealedError,
   SaveBusyError,
   type ResultStore,
+  type RevealOutcome,
   type SolveOutcome,
   type StoredBest,
 } from '../store/results';
@@ -212,29 +214,29 @@ export function createGameService(deps: GameServiceDeps): GameService {
 
       const at = clock();
       const today = puzzleNumberOn(utcDateOf(at), launch);
-      const before = await store.playerView(userId, puzzle.number, today);
-      if (before.state === 'solved') throw new ApiError('already-solved', 409);
-
       const onDay = puzzle.number === today;
+      let outcome: RevealOutcome;
       try {
-        await store.recordReveal(userId, puzzle.number, onDay);
+        outcome = await store.recordReveal(userId, puzzle.number, onDay);
       } catch (error) {
         if (error instanceof SaveBusyError) throw new ApiError('server-error', 503);
+        if (error instanceof AlreadySolvedError) throw new ApiError('already-solved', 409);
         throw error;
       }
+      const view = await store.playerView(userId, puzzle.number, today);
       await afterReveal(
         { store, reddit },
         {
           userId,
           username: ctx.username,
-          flair: before.flair,
-          streakChanged: onDay && before.streak > 0,
-          streak: 0,
+          flair: view.flair,
+          streakChanged: outcome.streakChanged,
+          streak: outcome.streak,
         },
       );
       return {
         solution: [...puzzle.solution],
-        streak: onDay ? 0 : before.streak,
+        streak: onDay ? outcome.streak : view.streak,
       };
     },
 

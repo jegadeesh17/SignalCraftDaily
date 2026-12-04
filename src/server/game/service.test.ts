@@ -570,6 +570,98 @@ describe('reveal', () => {
     const error = await rejection(service.reveal(ctx(), { puzzle: 1 }));
     expect([error.code, error.status]).toEqual(['server-error', 503]);
   });
+
+  it('ADR-0012: concurrent solve before recordReveal acquires the lock rejects reveal with 409 already-solved and preserves flair', async () => {
+    const p2 = getPuzzle(2);
+    if (!p2) throw new Error('puzzle 2 missing from the library');
+    const inner = createMemoryRedis();
+    let releaseSolveHGet: (() => void) | undefined;
+    let blockNextPuzzleHGet = false;
+    const gated = new Proxy(inner, {
+      get(target, prop, receiver) {
+        if (prop === 'hGet') {
+          return async (key: string, field: string) => {
+            const result = await target.hGet(key, field);
+            if (blockNextPuzzleHGet && key === 'u:u1:puzzles' && field === '2') {
+              blockNextPuzzleHGet = false;
+              await new Promise<void>((resolve) => {
+                releaseSolveHGet = resolve;
+              });
+            }
+            return result;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    let markRevealWaiting: (() => void) | undefined;
+    const revealWaiting = new Promise<void>((resolve) => {
+      markRevealWaiting = resolve;
+    });
+    let markSolveDone: (() => void) | undefined;
+    const solveDone = new Promise<void>((resolve) => {
+      markSolveDone = resolve;
+    });
+    const store = createResultStore(gated, {
+      sleep: async () => {
+        markRevealWaiting?.();
+        markRevealWaiting = undefined;
+        await solveDone;
+      },
+    });
+    const reddit = createFakeReddit();
+    const setFlairSpy = vi.spyOn(reddit, 'setFlairText');
+    let current = DAY_ONE;
+    const service = createGameService({ store, reddit, clock: () => current, launch: LAUNCH });
+    await store.bindPost(POST, 1);
+    await store.bindPost('t3_post2', 2);
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    await service.setFlair(ctx(), { on: true });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 1');
+    setFlairSpy.mockClear();
+
+    current = new Date('2026-12-09T10:00:00Z');
+    blockNextPuzzleHGet = true;
+    const solveOp = service.solve(ctx({ postId: 't3_post2' }), { puzzle: 2, placements: [...p2.solution] });
+    while (!releaseSolveHGet) await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const revealOp = service.reveal(ctx({ postId: 't3_post2' }), { puzzle: 2 });
+    await revealWaiting;
+    releaseSolveHGet();
+
+    const solveRes = await solveOp;
+    expect(solveRes.streak).toBe(2);
+    markSolveDone?.();
+
+    const error = await rejection(revealOp);
+    expect([error.code, error.status]).toEqual(['already-solved', 409]);
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 2');
+    expect(setFlairSpy).not.toHaveBeenCalledWith('ada', 'SignalCraft streak 0');
+    const gameRes = await service.game(ctx({ postId: 't3_post2' }));
+    expect(gameRes.player?.state).toBe('solved');
+    expect(gameRes.player?.streak).toBe(2);
+  });
+
+  it('AC-78, AC-89: repeating reveal on an already-revealed puzzle is idempotent and does not rewrite flair', async () => {
+    const { service, store, reddit, setNow } = await setup();
+    const p2 = getPuzzle(2);
+    if (!p2) throw new Error('puzzle 2 missing from the library');
+    await store.bindPost('t3_post2', 2);
+
+    await service.solve(ctx(), { puzzle: 1, placements: PAR_SOLUTION });
+    await service.setFlair(ctx(), { on: true });
+    setNow(new Date('2026-12-09T10:00:00Z'));
+
+    const first = await service.reveal(ctx({ postId: 't3_post2' }), { puzzle: 2 });
+    expect(first).toEqual({ solution: [...p2.solution], streak: 0 });
+    expect(await reddit.currentFlair('ada')).toBe('SignalCraft streak 0');
+
+    const setFlairSpy = vi.spyOn(reddit, 'setFlairText');
+    const second = await service.reveal(ctx({ postId: 't3_post2' }), { puzzle: 2 });
+    expect(second).toEqual({ solution: [...p2.solution], streak: 0 });
+    expect(setFlairSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('tutorialDone', () => {

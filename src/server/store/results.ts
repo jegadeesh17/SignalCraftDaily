@@ -27,6 +27,13 @@ export interface SolveOutcome {
   firstOnDay: boolean;
 }
 
+export interface RevealOutcome {
+  newlyRevealed: boolean;
+  previousStreak: number;
+  streak: number;
+  streakChanged: boolean;
+}
+
 export interface PlayerView {
   state: 'new' | 'solved' | 'revealed';
   best: StoredBest | null;
@@ -47,7 +54,7 @@ export type PrefUpdate =
 export interface ResultStore {
   playerView(userId: string, puzzle: number, today: number): Promise<PlayerView>;
   recordSolve(userId: string, solve: VerifiedSolve): Promise<SolveOutcome>;
-  recordReveal(userId: string, puzzle: number, onDay: boolean): Promise<void>;
+  recordReveal(userId: string, puzzle: number, onDay: boolean): Promise<RevealOutcome>;
   markShared(userId: string, puzzle: number, parts: number): Promise<void>;
   stats(puzzle: number, par: number): Promise<PuzzleStats>;
   setPref(userId: string, pref: PrefUpdate): Promise<void>;
@@ -90,6 +97,14 @@ export class RevealedError extends Error {
   constructor(userId: string, puzzle: number) {
     super(`Puzzle ${String(puzzle)} is already revealed for ${userId}`);
     this.name = 'RevealedError';
+  }
+}
+
+/** The puzzle was already solved, so it cannot be marked revealed. */
+export class AlreadySolvedError extends Error {
+  constructor(userId: string, puzzle: number) {
+    super(`Puzzle ${String(puzzle)} is already solved for ${userId}`);
+    this.name = 'AlreadySolvedError';
   }
 }
 
@@ -338,8 +353,11 @@ export function createResultStore(redis: RedisLike, options: ResultStoreOptions 
       return trackSave(userId, () =>
         withSaveLock(userId, puzzle, async () => {
           const record = await readRecord(userId, puzzle);
-          if (record !== null && record.state === 'solved') return;
-          if (record === null) {
+          if (record !== null && record.state === 'solved') {
+            throw new AlreadySolvedError(userId, puzzle);
+          }
+          const newlyRevealed = record === null;
+          if (newlyRevealed) {
             const next: PuzzleRecord = {
               v: 1,
               state: 'revealed',
@@ -350,12 +368,22 @@ export function createResultStore(redis: RedisLike, options: ResultStoreOptions 
             };
             await redis.hSet(puzzlesKey(userId), { [String(puzzle)]: JSON.stringify(next) });
           }
+          const currentStreak = await readStreak(userId);
+          const previousStreak = onDay
+            ? shownStreak(currentStreak, puzzle)
+            : (currentStreak?.count ?? 0);
           if (onDay) {
-            const currentStreak = await readStreak(userId);
             if (currentStreak === null || currentStreak.count !== 0 || currentStreak.lastOnDay !== puzzle) {
               await writeStreak(userId, { count: 0, lastOnDay: puzzle });
             }
           }
+          const streakChanged = onDay && previousStreak > 0;
+          return {
+            newlyRevealed,
+            previousStreak,
+            streak: onDay ? 0 : previousStreak,
+            streakChanged,
+          };
         }),
       );
     },

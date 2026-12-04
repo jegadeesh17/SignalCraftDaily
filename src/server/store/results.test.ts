@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Placement } from '../../shared/engine';
 import { createMemoryRedis } from './memory-redis';
 import { nextBest } from './progress';
-import { createResultStore, RevealedError, SaveBusyError, type VerifiedSolve } from './results';
+import {
+  AlreadySolvedError,
+  createResultStore,
+  RevealedError,
+  SaveBusyError,
+  type VerifiedSolve,
+} from './results';
 
 const A: Placement = { row: 1, col: 1, part: 'bend', orientation: 0 };
 const B: Placement = { row: 2, col: 2, part: 'splitter', orientation: 1 };
@@ -572,7 +578,13 @@ describe('results store: reveal, share and user deletion', () => {
     await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 6, onDay: true }));
     expect((await store.playerView('u1', 6, 6)).streak).toBe(1);
 
-    await store.recordReveal('u1', 7, true);
+    const outcome = await store.recordReveal('u1', 7, true);
+    expect(outcome).toEqual({
+      newlyRevealed: true,
+      previousStreak: 1,
+      streak: 0,
+      streakChanged: true,
+    });
     const view = await store.playerView('u1', 7, 7);
     expect(view.state).toBe('revealed');
     expect(view.best).toBeNull();
@@ -583,12 +595,26 @@ describe('results store: reveal, share and user deletion', () => {
       count: 0,
       lastOnDay: 7,
     });
+
+    const repeat = await store.recordReveal('u1', 7, true);
+    expect(repeat).toEqual({
+      newlyRevealed: false,
+      previousStreak: 0,
+      streak: 0,
+      streakChanged: false,
+    });
   });
 
   it('AC-78: off-day reveal stores revealed state without changing streak', async () => {
     const { store } = setup();
     await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 6, onDay: true }));
-    await store.recordReveal('u1', 2, false);
+    const outcome = await store.recordReveal('u1', 2, false);
+    expect(outcome).toEqual({
+      newlyRevealed: true,
+      previousStreak: 1,
+      streak: 1,
+      streakChanged: false,
+    });
     expect((await store.playerView('u1', 2, 6)).state).toBe('revealed');
     expect((await store.playerView('u1', 6, 6)).streak).toBe(1);
   });
@@ -601,10 +627,10 @@ describe('results store: reveal, share and user deletion', () => {
     expect(await redis.zScore('p:7:best', 'u1')).toBeUndefined();
   });
 
-  it('recordReveal never overrides an already solved puzzle or resets its streak', async () => {
+  it('recordReveal rejects an already solved puzzle with AlreadySolvedError and preserves state and streak', async () => {
     const { store, redis } = setup();
     await store.recordSolve('u1', solve(3, [A, B, C], { puzzle: 7, onDay: true }));
-    await store.recordReveal('u1', 7, true);
+    await expect(store.recordReveal('u1', 7, true)).rejects.toBeInstanceOf(AlreadySolvedError);
     const view = await store.playerView('u1', 7, 7);
     expect(view.state).toBe('solved');
     expect(view.best).toEqual({ parts: 3, placements: [A, B, C] });
