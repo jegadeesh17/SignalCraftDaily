@@ -5,6 +5,7 @@ import type {
   FlairResponse,
   GameResponse,
   PuzzleRef,
+  RevealResponse,
   ShareResponse,
   SolveRequest,
   SolveResponse,
@@ -38,7 +39,7 @@ interface LiveApi {
   game(): Promise<GameResponse>;
   solve(req: SolveRequest): Promise<SolveResponse>;
   tutorialDone(): Promise<void>;
-  reveal(req: PuzzleRef): Promise<unknown>;
+  reveal(req: PuzzleRef): Promise<RevealResponse>;
   share(req: PuzzleRef): Promise<ShareResponse>;
   setFlair(req: { on: boolean }): Promise<FlairResponse>;
 }
@@ -56,6 +57,20 @@ const SOLUTION_1: SolveRequest['placements'] = [
   { row: 5, col: 5, part: 'bend', orientation: 1 },
 ];
 
+/** Over-Par solving placement for puzzle 1 (4 parts, Par 3). */
+const OVER_PAR_1: SolveRequest['placements'] = [
+  ...SOLUTION_1,
+  { row: 0, col: 5, part: 'bend', orientation: 0 },
+];
+
+/** Solution of puzzle 2 (Par 4). */
+const SOLUTION_2: SolveRequest['placements'] = [
+  { row: 3, col: 4, part: 'inverter', orientation: 0 },
+  { row: 3, col: 3, part: 'bend', orientation: 2 },
+  { row: 2, col: 3, part: 'splitter', orientation: 3 },
+  { row: 2, col: 2, part: 'inverter', orientation: 0 },
+];
+
 const LAUNCH = '2026-12-08';
 const NOW = new Date('2026-12-08T10:00:00Z');
 const POST = 't3_day1';
@@ -71,11 +86,12 @@ async function harness(
   start: RequestCtx = ADA,
   redis: RedisLike = createMemoryRedis(() => NOW),
   storeOptions: ResultStoreOptions = {},
+  clock: () => Date = () => NOW,
 ) {
-  const store = createResultStore(redis, { now: () => NOW, ...storeOptions });
+  const store = createResultStore(redis, { now: clock, ...storeOptions });
   await store.bindPost(POST, 1);
   const reddit = createFakeReddit();
-  const service = createGameService({ store, reddit, clock: () => NOW, launch: LAUNCH });
+  const service = createGameService({ store, reddit, clock, launch: LAUNCH });
   let current = start;
   const app: Hono = createApp({ service, readCtx: () => current });
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
@@ -84,6 +100,7 @@ async function harness(
   return {
     api: await loadLiveAdapter(),
     reddit,
+    store,
     viewAs: (next: RequestCtx) => {
       current = next;
     },
@@ -308,6 +325,104 @@ describe('failures the app does not answer as a contract error', () => {
     const { api } = await harness(ADA, redis, { sleep: () => Promise.resolve() });
     expect(await failureOf(api.solve({ puzzle: 1, placements: SOLUTION_1 }))).toEqual({ kind: 'unavailable' });
     expect((await api.game()).player?.state).toBe('new');
+  });
+});
+
+describe('reveal, stats, streaks and archive through the live adapter', () => {
+  it('AC-62, AC-78, AC-86, AC-89, AC-90: reveal returns solution, resets on-day streak, blocks solve and share, and excludes stats', async () => {
+    let now = new Date('2026-12-08T10:00:00Z');
+    const redis = createMemoryRedis(() => now);
+    const { api, store, viewAs } = await harness(ADA, redis, {}, () => now);
+    await store.bindPost('t3_day2', 2);
+
+    // Solve puzzle #1 on day 1 -> streak 1.
+    const day1 = await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    expect(day1.streak).toBe(1);
+
+    // Reveal puzzle #2 on day 2 -> streak resets to 0, game() returns state 'revealed'.
+    now = new Date('2026-12-09T10:00:00Z');
+    viewAs({ ...ADA, postId: 't3_day2' });
+    expect(await failureOf(api.reveal({ puzzle: 1 }))).toEqual({ kind: 'rejected', code: 'wrong-puzzle' });
+
+    const revealed = await api.reveal({ puzzle: 2 });
+    expect(revealed).toEqual({ solution: SOLUTION_2, streak: 0 });
+
+    const game = await api.game();
+    expect(game.player?.state).toBe('revealed');
+    expect(game.player?.revealedSolution).toEqual(SOLUTION_2);
+    expect(game.player?.streak).toBe(0);
+    expect(game.stats).toEqual({ solvers: 0, atParPercent: null });
+
+    expect(await failureOf(api.solve({ puzzle: 2, placements: SOLUTION_2 }))).toEqual({
+      kind: 'rejected',
+      code: 'revealed',
+    });
+    expect(await failureOf(api.share({ puzzle: 2 }))).toEqual({
+      kind: 'rejected',
+      code: 'not-solved',
+    });
+
+    // Already-solved puzzles cannot be revealed.
+    viewAs({ ...ADA, postId: POST });
+    expect(await failureOf(api.reveal({ puzzle: 1 }))).toEqual({
+      kind: 'rejected',
+      code: 'already-solved',
+    });
+  });
+
+  it('AC-85, AC-87, AC-88: improving from over-Par to Par updates stats percentage without changing solver count and re-enables share', async () => {
+    const { api, viewAs } = await harness();
+
+    // 4 other solvers solve at Par (solvers = 4 < 5 -> atParPercent null).
+    for (const id of ['t2_u1', 't2_u2', 't2_u3', 't2_u4']) {
+      viewAs({ userId: id, username: id, postId: POST, subredditName: 'test_sub' });
+      await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    }
+    expect((await api.game()).stats).toEqual({ solvers: 4, atParPercent: null });
+
+    // Ada solves over-Par (5th solver -> 4/5 = 80%) and shares.
+    viewAs(ADA);
+    const over = await api.solve({ puzzle: 1, placements: OVER_PAR_1 });
+    expect(over.stats).toEqual({ solvers: 5, atParPercent: 80 });
+    const shared1 = await api.share({ puzzle: 1 });
+    expect(shared1.text).toContain('4 parts (Par 3)');
+
+    // Improving to Par updates stats to 5/5 = 100% with solvers still 5, and re-enables share.
+    const improved = await api.solve({ puzzle: 1, placements: SOLUTION_1 });
+    expect(improved.improved).toBe(true);
+    expect(improved.stats).toEqual({ solvers: 5, atParPercent: 100 });
+    const shared2 = await api.share({ puzzle: 1 });
+    expect(shared2.text).toContain('3 parts (Par 3)');
+  });
+
+  it('AC-73, AC-74, AC-76, AC-77, AC-79, AC-113: multi-day streaks, missed day reset to 0, and archive splash/game state', async () => {
+    let now = new Date('2026-12-08T23:59:59Z'); // still day 1 (puzzle #1)
+    const redis = createMemoryRedis(() => now);
+    const { api, store, viewAs } = await harness(ADA, redis, {}, () => now);
+    await store.bindPost('t3_day2', 2);
+    await store.bindPost('t3_day4', 4);
+
+    // Solve #1 just before 00:00 UTC on day 1 -> streak 1.
+    expect((await api.solve({ puzzle: 1, placements: SOLUTION_1 })).streak).toBe(1);
+
+    // Move across 00:00 UTC to day 2 -> solve #2 -> streak 2.
+    now = new Date('2026-12-09T00:00:01Z');
+    viewAs({ ...ADA, postId: 't3_day2' });
+    expect((await api.solve({ puzzle: 2, placements: SOLUTION_2 })).streak).toBe(2);
+    expect((await api.splash()).player).toEqual({ streak: 2 });
+
+    // Archive post on day 2 shows streak 2 and isArchive: true, and improving it leaves streak unchanged.
+    viewAs({ ...ADA, postId: POST });
+    const archiveSplash = await api.splash();
+    expect(archiveSplash.isArchive).toBe(true);
+    expect(archiveSplash.player).toEqual({ streak: 2 });
+    expect((await api.game()).isArchive).toBe(true);
+
+    // Miss day 3 and open day 4 -> shown streak is 0 (AC-76, AC-113).
+    now = new Date('2026-12-11T10:00:00Z');
+    viewAs({ ...ADA, postId: 't3_day4' });
+    expect((await api.splash()).player).toEqual({ streak: 0 });
+    expect((await api.game()).player?.streak).toBe(0);
   });
 });
 
