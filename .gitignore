@@ -11,3 +11,9 @@ screenshots/
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Local tool output
+coverage/
+*.log
+.vite/
+.eslintcache
