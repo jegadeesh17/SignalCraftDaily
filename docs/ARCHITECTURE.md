@@ -22,7 +22,7 @@ SignalCraft Daily is a Devvit Web app: a React client that runs inside a Reddit 
 | Tests | Vitest (node environment for engine and server, jsdom plus `@testing-library/react` for client units) ([ADR-0002](DECISIONS.md#adr-0002-use-vitest-as-the-test-runner)) |
 | Lint and types | ESLint 10 with `typescript-eslint`, `tsc --build` over the template's project references |
 
-The Devvit app name is a single value: `name` in `devvit.json`. We use `signalcraft`; if it is taken at the first upload, the fallback is `signalcraft-game`. No code, title or test reads the app name: titles and UI copy use the brand "SignalCraft".
+The Devvit app name is a single value: `name` in `devvit.json`. The app is registered as `signalcraftdaily`; the name is fixed now that it is registered. No code, title or test reads the app name: titles and UI copy use the brand "SignalCraft".
 
 ## Test commands
 
@@ -471,7 +471,7 @@ There are no environment variables and no `.env` file; `.env.example` is not nee
 
 | Setting | Where | Value |
 |---|---|---|
-| App name | `devvit.json` `name` | `signalcraft` (fallback `signalcraft-game`) |
+| App name | `devvit.json` `name` | `signalcraftdaily` |
 | Playtest subreddit | `devvit.json` `dev.subreddit` | the owner's private test subreddit |
 | Launch date | `src/shared/calendar.ts` `LAUNCH_DATE` | `2026-12-08` |
 | Daily cron | `devvit.json` task `daily-post` and `DAILY_CRON` in `src/server/daily` (must match) | `0 0 * * *` |

@@ -28,7 +28,7 @@ The game must run inside a Reddit post, with a small card in the feed and a larg
 
 ### Decision
 
-We start from the official Devvit Web React template (Devvit Web 0.15.6): React 19 and Tailwind CSS 4 for the game screens, Vite 8 for building, a small Hono server, and TypeScript throughout. Before writing the spec we checked the platform calls the game depends on in a throwaway app on a private test subreddit: posting a comment as the player, setting flair, scheduled posts, listing and cancelling jobs, and Redis storage. All worked with this template and these versions. The app name is one setting in `devvit.json` (`signalcraft`, fallback `signalcraft-game`).
+We start from the official Devvit Web React template (Devvit Web 0.15.6): React 19 and Tailwind CSS 4 for the game screens, Vite 8 for building, a small Hono server, and TypeScript throughout. Before writing the spec we checked the platform calls the game depends on in a throwaway app on a private test subreddit: posting a comment as the player, setting flair, scheduled posts, listing and cancelling jobs, and Redis storage. All worked with this template and these versions. The app name is one setting in `devvit.json` (registered as `signalcraftdaily`).
 
 ### Alternatives considered
 

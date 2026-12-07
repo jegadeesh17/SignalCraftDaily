@@ -82,7 +82,7 @@ There are no environment variables and no `.env` file; `.env.example` is not nee
 
 | Setting | Where | Value |
 |---|---|---|
-| App name | `devvit.json` (`name`) | `signalcraft` |
+| App name | `devvit.json` (`name`) | `signalcraftdaily` |
 | Playtest subreddit | `devvit.json` (`dev.subreddit`) | `sigspike_jd_dev` |
 | Launch date | `src/shared/calendar.ts` (`LAUNCH_DATE`) | `2026-12-08` |
 | Daily cron | `devvit.json` (`scheduler.tasks.daily-post.cron`) and `src/server/daily` (`DAILY_CRON`) | `0 0 * * *` |
