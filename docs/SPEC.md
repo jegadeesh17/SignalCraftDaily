@@ -339,7 +339,7 @@ AC-113 and AC-114 need the server to give the splash the player's current streak
 - **Mobile first:** we design for portrait phones in both the inline card and the expanded view. Desktop is a centred layout of the same UI (AC-95 to AC-97).
 - **Accessibility:** colour is always paired with a shape, the game is fully playable by keyboard, it honours reduced motion, cells have screen-reader labels, and text meets AA contrast (AC-98 to AC-100).
 - **Fast load:** the splash renders without the game engine or audio, and the game view is interactive within 2 s on a mid-range phone on 4G (budget in AC-101).
-- **Devvit rules:** the app makes no external network requests, collects no personal data beyond Reddit user ids and results, posts comments as the player only after the player taps Share, and sets flair only after the player accepts the flair prompt. It does not set `hideUserFromContext`. It removes a user's stored data when the platform reports the account was deleted.
+- **Devvit rules:** the app makes no external network requests, collects no personal data beyond Reddit user ids and results, posts comments as the player only after the player taps Share, and sets flair only after the player accepts the flair prompt. It does not set `hideUserFromContext`. Removing a user's stored data when the account is deleted is built (`deleteUser`) but not connected, because Devvit Web 0.15.6 delivers no account-deletion event to apps (see `docs/ARCHITECTURE.md`).
 - **Theme:** an original mid-century railway signal-box panel look (see `DESIGN.md`). There is no Reddit, Snoo or karma imagery or wording in the game's art or copy.
 - **Determinism:** one engine module is shared by the client and the server, and it uses no randomness or time.
 

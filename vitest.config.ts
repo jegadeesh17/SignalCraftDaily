@@ -5,7 +5,7 @@ const slow = '**/*.slow.test.*';
 
 export default defineConfig({
   test: {
-    // The slow project has no tests until the build test exists.
+    // A filtered run where a project matches no test files still exits 0.
     passWithNoTests: true,
     projects: [
       {
