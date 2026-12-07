@@ -114,4 +114,4 @@ Designed and built by jegadeesh17 with [SEA (Software Engineering Agents)](https
 
 ## License
 
-Not yet licensed. Choose one at https://choosealicense.com
+BSD-3-Clause. See [LICENSE](LICENSE).
