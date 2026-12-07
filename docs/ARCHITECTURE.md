@@ -56,7 +56,7 @@ flowchart LR
 
 - **Puzzle engine** (`src/shared/engine`): spec section 2 as pure code; board plus placements in, run trace plus verdict out.
 - **Puzzle library** (`src/shared/puzzles`): hand-made puzzles as JSON with solution and Par, the puzzle checker, and the solution-stripping projection.
-- **Calendar** and **share text** (`src/shared/calendar.ts`, `share.ts`): number and date maths; the AC-82 share text for comments and the copy fallback, and the puzzle label used in post titles. The prototype's builder in `src/client/api/mock/shareText.ts` moves to `src/shared/share.ts` when the server share is built, and the mock then imports it, so there is one builder.
+- **Calendar** and **share text** (`src/shared/calendar.ts`, `share.ts`): number and date maths; the AC-82 share text for comments and the copy fallback, and the puzzle label used in post titles. The server share and the mock adapter both import this one builder.
 - **HTTP routes** (`src/server/routes`): validate requests, read the request context, call one service method, map results to status codes. No game logic.
 - **Game service** (`src/server/game`): game state, verify and save a solve, reveal, share, flair. Owns the on-day rule and the flair prompt.
 - **Results store** (`src/server/store`): bests, streaks, stats, preferences and post bindings.
@@ -210,11 +210,11 @@ interface PlayerView { state: 'new' | 'solved' | 'revealed'; best: StoredBest | 
   tutorialDone: boolean; flair: FlairChoice }
 ```
 
-- **Adapter:** `createResultStore(redis: RedisLike)` in `store/results.ts`. `RedisLike` is the narrow subset of the Devvit Redis client we use (`get`, `set` with `nx` and `expiration`, `del`, `hGet`, `hSet`, `hGetAll`, `hDel`, `zAdd`, `zScore`, `zCard`, `zRange` by score, `zRem`). The first store work confirms these names against the installed `@devvit/redis` types.
+- **Adapter:** `createResultStore(redis: RedisLike)` in `store/results.ts`. `RedisLike` is the narrow subset of the Devvit Redis client we use (`get`, `set` with `nx` and `expiration`, `del`, `hGet`, `hSet`, `hGetAll`, `hDel`, `zAdd`, `zScore`, `zCard`, `zRange` by score, `zRem`). `src/server/index.ts` passes the real Devvit client, so the type check confirms these names.
 - **In-memory fake:** `createMemoryRedis()` in `store/memory-redis.ts`. Tests use `createResultStore(createMemoryRedis())`, so the key logic is tested once instead of duplicated in a second store.
 - **Pure rules:** `store/progress.ts` holds `nextBest`, `nextStreak` and `shownStreak`; the store calls them.
 - **Idempotency (AC-54):** writes are best-only, the stats set holds one member per user and the streak rule ignores a second solve of the same puzzle, so a resubmitted save changes nothing. Overlapping saves from one player for one puzzle (two tabs or devices, or a retried save overlapping a new one) are serialised by the save lock below, so the better result always wins (AC-57, AC-58), whatever order the saves arrive in.
-- **Save lock ([ADR-0012](DECISIONS.md#adr-0012-saves-take-a-short-per-player-lock-so-the-better-result-always-wins)):** every read-compare-write of one player's puzzle field runs while holding `lock:{userId}:{n}`. That is `recordSolve`, and `recordReveal` and `markShared` once built, because they rewrite the same `u:{userId}:puzzles` field and would otherwise put back an older best.
+- **Save lock ([ADR-0012](DECISIONS.md#adr-0012-saves-take-a-short-per-player-lock-so-the-better-result-always-wins)):** every read-compare-write of one player's puzzle field runs while holding `lock:{userId}:{n}`. That is `recordSolve`, `recordReveal` and `markShared`, because they rewrite the same `u:{userId}:puzzles` field and would otherwise put back an older best.
   - **Take:** `set(lock, token, { nx: true, expiration: now + 5 s })` with a fresh random token (`crypto.randomUUID()`), then `get(lock)`. The lock is ours only if the value read back is our token, because what a failed `set nx` returns is not documented (the same read-back as the daily claim).
   - **Retry:** while another save holds it, wait and try again: at most 5 attempts, waiting 50, 100, 200 and 400 ms between them, each plus up to 25 ms random jitter so two waiting saves do not retry in step (under 1 s in total).
   - **Release:** in a `finally`, `get(lock)`, then `del(lock)` only if it still holds our token. Read-then-delete is not atomic: if a save ran past the 5-second expiry and another save took the lock between our read and our delete, we would delete that save's lock and a third save could overlap it. That needs a save stalled for over 5 s at exactly that moment; we accept it, and the stats guard below still keeps the stats score from getting worse.
@@ -242,7 +242,7 @@ Keys live in the installation's own Redis (one subreddit), so they carry no subr
 - **Rank is never stored:** no key holds a rank; `u:{userId}:puzzles` keeps only the best part count and placements, and rank is derived from the puzzle's Par when a response is built ([ADR-0011](DECISIONS.md#adr-0011-rank-is-derived-from-par-not-stored)).
 - **Stats (AC-87, AC-88):** N = `zCard(p:{n}:best)`; at-or-under-Par = members with score <= Par. Percentage is `null` when N < 5. Improving from above Par to Par moves the score, so N is unchanged.
 - **Streak (AC-74 to AC-78):** first on-day solve of #N: `count + 1` if `lastOnDay = N - 1`, unchanged if `lastOnDay = N`, else 1. On-day reveal: `count = 0`, `lastOnDay = N`. Shown streak is 0 when `lastOnDay` < today - 1 (AC-76).
-- **User deletion:** `u:{userId}:puzzles` lists every puzzle the user touched, so `deleteUser` removes the user from each `p:{n}:best` and deletes the three `u:` keys without a key scan.
+- **User deletion:** `u:{userId}:puzzles` lists every puzzle the user touched, so `deleteUser` removes the user from each `p:{n}:best` and deletes the three `u:` keys without a key scan. It is not connected to any event yet: Devvit Web 0.15.6 offers no account-deletion trigger in `devvit.json`, so we record the gap and connect `deleteUser` once the platform delivers one.
 
 ## Game service
 
@@ -293,7 +293,7 @@ interface JobInfo { id: string; name: string; cron?: string }
 - **Cron:** `devvit.json` declares one task, `daily-post`, endpoint `/internal/scheduler/daily-post`, cron `0 0 * * *` (UTC).
 - **Which puzzle:** `runDaily` uses the UTC date of `now` rounded to the nearest minute, so a job that fires a moment before midnight still posts the new day's puzzle.
 - **Never two posts for one number (AC-69):** `ensurePost` returns `exists` if `daily:{n}` holds a post id; otherwise it claims `daily:{n}` with `set nx` and a 5-minute expiry, creates the post, writes `post:{postId}`, then overwrites `daily:{n}` with the post id (no expiry). If creation fails it deletes the claim. If binding fails after the post exists, the claim is left to expire rather than released, so a retry cannot create a second post. The moderator menu uses the same `ensurePost`.
-- **Post title and puzzle label (AC-68, AC-82):** the post title and the first line of the share text both take the puzzle label from one function, `puzzleLabel(n)` in `src/shared/share.ts`, currently "SignalCraft #N" while the game UI says "No. N". Which wording Reddit-facing text uses is open for the project owner (spec open question 16). Either choice changes only that function and its tests: posts are bound by `post:{postId}`, never by title, and `ShareResponse.text` is a plain string. Reddit post titles cannot be edited, so posts created before a change keep the old label.
+- **Post title and puzzle label (AC-68, AC-82):** the post title and the first line of the share text both take the puzzle label from one function, `puzzleLabel(n)` in `src/shared/share.ts`, "SignalCraft #N" while the game UI says "No. N" (decided in spec open question 16). A later change touches only that function and its tests: posts are bound by `post:{postId}`, never by title, and `ShareResponse.text` is a plain string. Reddit post titles cannot be edited, so posts created before a change keep the old label.
 - **No puzzle (AC-70):** logs an error and returns `no-puzzle`; the handler responds 200.
 - **Stale jobs (AC-71):** an upgrade re-registers config jobs with new ids, and removing a task from config does not unregister it. `reconcileJobs` lists jobs, keeps one job named `daily-post` with cron `0 0 * * *` and cancels every other job. It runs in the install trigger, the upgrade trigger and at the start of every daily run. The handler also cancels jobs of any task name it does not recognise and returns without posting.
 
@@ -332,7 +332,7 @@ interface ClientPlatform { expand(e: Event): void; canCommentAsPlayer(e: Event):
 ```
 
 - **HTTP adapter** (`api/http.ts`): same-origin `fetch`; 4xx becomes `rejected`, network errors and 5xx become `unavailable`. The save queue retries only `unavailable`.
-- **Mock adapter** (`api/mock/`): an in-memory server stand-in built on the real engine and library, so the prototype plays real puzzles and verifies solves as the server does. URL parameters pick the scenario: `?puzzle=N`, `?scenario=new|returning|solved|revealed|logged-out|flair-prompt|save-reject|save-flaky|save-down`, `?latency=ms`, `?archive=1`. Its `splash()` returns `player: null` in the `logged-out` scenario and `player: { streak }` from its in-memory streak otherwise (AC-113, AC-114).
+- **Mock adapter** (`api/mock/`): an in-memory server stand-in built on the real engine and library, so the prototype plays real puzzles and verifies solves as the server does. URL parameters pick the scenario: `?puzzle=N`, `?scenario=new|returning|solved|revealed|logged-out|flair-prompt|save-reject|save-flaky|save-down`, `?latency=ms`, `?archive=1`, `?best=over` (a best result over Par), `?solvers=N` (stats sample size), `?nextin=seconds` (countdown to the next puzzle), `?flair=unavailable` and `?share=fail` (error states). Its `splash()` returns `player: null` in the `logged-out` scenario and `player: { streak }` from its in-memory streak otherwise (AC-113, AC-114).
 - **ClientPlatform** has a live adapter over `@devvit/web/client` (`requestExpandedMode`, `canRunAsUser`, `showLoginPrompt`) and a browser adapter for the prototype (expand navigates to `game.html`).
 - **Adapter selection:** `src/client/boot.ts` dynamically imports the mock pair when `import.meta.env.MODE === 'mock'` and the live pair otherwise.
 
@@ -522,7 +522,7 @@ None. Redis and the scheduler are provided by the Devvit platform during playtes
 
 ### Platform facts still to confirm
 
-Logged-out rendering on a public subreddit, and that the splash's `/api/splash` request carries the viewer's user id when logged in and none when logged out (AC-113, AC-114); whether a consent dialog appears before the first comment; the flair-clearing call; the exact `RedisLike` method names and the `set nx` return value; that config cron runs in UTC; and an account-deletion trigger for `deleteUser` (if the platform has none, we record the gap).
+Logged-out rendering on a public subreddit, and that the splash's `/api/splash` request carries the viewer's user id when logged in and none when logged out (AC-113, AC-114); whether a consent dialog appears before the first comment; the flair-clearing call; the exact `RedisLike` method names and the `set nx` return value; and that config cron runs in UTC. Checked: there is no account-deletion trigger for `deleteUser` in Devvit Web 0.15.6, and the gap is recorded under [Results store](#results-store).
 
 ## Expensive to change
 

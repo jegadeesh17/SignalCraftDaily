@@ -19,7 +19,7 @@ const ERROR_CODES: Record<ErrorCode, true> = {
 
 const UNAVAILABLE: ApiFailure = { kind: 'unavailable' };
 
-/** Code used for a 4xx the server answered without a readable `ErrorResponse` (for example a route not built yet). */
+/** Code used for a 4xx the server answered without a readable `ErrorResponse` (for example a platform error page). */
 const FALLBACK_REJECTION: ErrorCode = 'bad-request';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
