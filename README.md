@@ -2,6 +2,19 @@
 
 A tactile, non-word daily circuit puzzle game built for Reddit Interactive Posts (Devvit Web), where players route coloured pulses across a 6x6 grid from emitters to targets within Par.
 
+## How to play
+
+1. **Open today's post.** A new puzzle (No. N) is posted at 00:00 UTC every day. Tap **Play** on the feed card. On your first visit, a 3x3 tutorial teaches the loop: place, turn, run.
+2. **Light every lamp.** Emitters on the board's edge fire Amber (circle) or Cyan (square) pulses. Each lamp must be reached by its own colour and by no other.
+3. **Build the circuit.** Pick a part from the tray and tap an empty cell to place it. Tap a placed part to rotate it. Drag parts to move them; drag them off the board, long-press, or right-click to remove them. Keyboard controls work too. The tray limits how many of each part you can use.
+   - **Bend:** turns a pulse 90 degrees.
+   - **Splitter:** splits one pulse into two going opposite ways.
+   - **Bridge:** lets a horizontal and a vertical pulse cross without touching.
+   - **Inverter:** swaps a pulse's colour (Amber to Cyan, Cyan to Amber).
+4. **Run the pulse.** Pull the RUN lever to watch the pulses travel step by step. Two colours meeting in one wire, or two directions crossing outside a Bridge, cause a short. Pulses that fall off the board or hit a block simply leak. The status line tells you what went wrong; edit and run again as often as you like. There is no timer and no penalty.
+5. **Beat Par.** Par is the number of parts in our own solution. Solve with fewer parts for **Under Par**, the same number for **Par**, or more for **Solved**. Tap **Improve** to try for a better score; only your best counts.
+6. **Join the community loop.** Solving on the puzzle's own day grows your streak (a missed day resets it). You can share a spoiler-free result as a comment on the post, show your streak as subreddit flair, and see how many solvers hit Par. Stuck? **Reveal solution** shows the answer, but it costs your streak. Older posts stay playable as Archive puzzles. You can play logged out too; log in to keep a streak.
+
 ## Features
 
 - **Feed splash card**: Inline post card showing the puzzle number, Par, player progress, current streak, and a distinct logged-out view.
